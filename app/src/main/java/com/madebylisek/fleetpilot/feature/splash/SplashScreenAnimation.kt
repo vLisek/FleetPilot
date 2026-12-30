@@ -8,11 +8,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -25,13 +22,16 @@ import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import com.madebylisek.fleetpilot.R
 import com.madebylisek.fleetpilot.core.theme.FleetPilotTheme
 import kotlinx.coroutines.delay
 
 @Composable
-fun SplashAnimScreen(
+fun SplashAnimatedLogo(
+    symbolSize: Dp,
+    wordmarkWidth: Dp,
+    spacing: Dp,
     onAnimationComplete: () -> Unit = {}
 ) {
     val currentOnComplete = rememberUpdatedState(onAnimationComplete)
@@ -110,78 +110,73 @@ fun SplashAnimScreen(
         currentOnComplete.value()
     }
 
-    Box(
-        modifier = Modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(spacing)
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+        Canvas(
+            modifier = Modifier.size(
+                width = symbolSize * (92f / 96f),
+                height = symbolSize
+            )
         ) {
-            Canvas(
-                modifier = Modifier.size(
-                    width = 92.dp,
-                    height = 96.dp
-                )
-            ) {
-                val scale = size.height / 96f
-                val tint = ColorFilter.tint(symbolColor)
+            val scale = size.height / 96f
+            val tint = ColorFilter.tint(symbolColor)
 
-                // Monogram F
+            // Monogram F
+            clipRect(
+                left = 0f,
+                top = 0f,
+                right = fWidth.value * scale,
+                bottom = fHeight.value * scale
+            ) {
+                with(fPainter) {
+                    draw(
+                        size = Size(
+                            width = 67.2f * scale,
+                            height = 96f * scale
+                        ),
+                        colorFilter = tint
+                    )
+                }
+            }
+
+            // Monogram P
+            translate(left = 28.8f * scale) {
                 clipRect(
                     left = 0f,
-                    top = 0f,
-                    right = fWidth.value * scale,
-                    bottom = fHeight.value * scale
+                    top = pTop.value * scale,
+                    right = pWidth.value * scale,
+                    bottom = (
+                            62.4f + pHeight.value
+                            ).coerceAtMost(96f) * scale
                 ) {
-                    with(fPainter) {
+                    with(pPainter) {
                         draw(
                             size = Size(
-                                width = 67.2f * scale,
+                                width = 62.4f * scale,
                                 height = 96f * scale
                             ),
                             colorFilter = tint
                         )
                     }
                 }
-
-                // Monogram P
-                translate(left = 28.8f * scale) {
-                    clipRect(
-                        left = 0f,
-                        top = pTop.value * scale,
-                        right = pWidth.value * scale,
-                        bottom = (
-                                62.4f + pHeight.value
-                                ).coerceAtMost(96f) * scale
-                    ) {
-                        with(pPainter) {
-                            draw(
-                                size = Size(
-                                    width = 62.4f * scale,
-                                    height = 96f * scale
-                                ),
-                                colorFilter = tint
-                            )
-                        }
-                    }
-                }
             }
-
-            Image(
-                painter = painterResource(R.drawable.brand_wordmark),
-                contentDescription = "FleetPilot",
-                modifier = Modifier
-                    .width(160.dp)
-                    .drawWithContent {
-                        clipRect(
-                            right = size.width * wordmarkReveal.value
-                        ) {
-                            this@drawWithContent.drawContent()
-                        }
-                    },
-                colorFilter = ColorFilter.tint(wordmarkColor)
-            )
         }
+
+        Image(
+            painter = painterResource(R.drawable.brand_wordmark),
+            contentDescription = "FleetPilot",
+            modifier = Modifier
+                .size(width = wordmarkWidth, height = wordmarkWidth / 6f)
+                .drawWithContent {
+                    clipRect(
+                        right = size.width * wordmarkReveal.value
+                    ) {
+                        this@drawWithContent.drawContent()
+                    }
+                },
+            colorFilter = ColorFilter.tint(wordmarkColor)
+        )
     }
 }
