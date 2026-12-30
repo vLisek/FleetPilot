@@ -10,8 +10,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import com.madebylisek.fleetpilot.core.navigation.AppNavigation
 import com.madebylisek.fleetpilot.core.theme.FleetPilotTheme
-import com.madebylisek.fleetpilot.feature.auth.LoginRoute
 
 class MainActivity : ComponentActivity() {
 
@@ -30,12 +30,7 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = FleetPilotTheme.colors.surface
                 ) {
-                    LoginRoute(
-                        onLoginSuccess = {},
-                        onForgotPasswordClick = {},
-                        onCreateAccountClick = {},
-                        onInvitationClick = {}
-                    )
+                    AppNavigation()
                 }
             }
         }

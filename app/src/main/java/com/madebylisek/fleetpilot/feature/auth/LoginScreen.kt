@@ -30,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -79,14 +80,22 @@ fun LoginScreen(
         }
     }
 
-    var logoRevealed by remember { mutableStateOf(false) }
-    var showForm by remember { mutableStateOf(false) }
-    val transition = remember { Animatable(0f) }
+    var introCompleted by rememberSaveable { mutableStateOf(false) }
+
+    val skipIntro = remember { introCompleted }
+
+    var logoRevealed by remember { mutableStateOf(skipIntro) }
+    var showForm by remember { mutableStateOf(skipIntro) }
+
+    val transition = remember {
+        Animatable(if (skipIntro) 1f else 0f)
+    }
 
     LaunchedEffect(logoRevealed) {
-        if (logoRevealed) {
+        if (logoRevealed && !introCompleted) {
             transition.animateTo(1f, tween(480, easing = EaseInOut))
             showForm = true
+            introCompleted = true
         }
     }
 
@@ -124,6 +133,7 @@ fun LoginScreen(
                 symbolSize = symbolSize,
                 wordmarkWidth = wordmarkWidth,
                 spacing = spacing,
+                skipAnimation = skipIntro,
                 onAnimationComplete = { logoRevealed = true }
             )
 

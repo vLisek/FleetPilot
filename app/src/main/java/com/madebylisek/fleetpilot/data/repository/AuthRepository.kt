@@ -23,6 +23,10 @@ class AuthRepository(
         return requireNotNull(result.user)
     }
 
+    suspend fun sendPasswordResetEmail(email: String) {
+        auth.sendPasswordResetEmail(email).await()
+    }
+
     fun signOut() {
         auth.signOut()
     }

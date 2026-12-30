@@ -1,4 +1,3 @@
-
 package com.madebylisek.fleetpilot.feature.splash
 
 import androidx.compose.animation.core.Animatable
@@ -32,18 +31,31 @@ fun SplashAnimatedLogo(
     symbolSize: Dp,
     wordmarkWidth: Dp,
     spacing: Dp,
+    skipAnimation: Boolean = false,
     onAnimationComplete: () -> Unit = {}
 ) {
     val currentOnComplete = rememberUpdatedState(onAnimationComplete)
 
-    val fHeight = remember { Animatable(0f) }
-    val fWidth = remember { Animatable(14.4f) }
+    val fHeight = remember {
+        Animatable(if (skipAnimation) 96f else 0f)
+    }
+    val fWidth = remember {
+        Animatable(if (skipAnimation) 67.2f else 14.4f)
+    }
 
-    val pHeight = remember { Animatable(0f) }
-    val pWidth = remember { Animatable(14.4f) }
-    val pTop = remember { Animatable(62.4f) }
+    val pHeight = remember {
+        Animatable(if (skipAnimation) 96f else 0f)
+    }
+    val pWidth = remember {
+        Animatable(if (skipAnimation) 62.4f else 14.4f)
+    }
+    val pTop = remember {
+        Animatable(if (skipAnimation) 0f else 62.4f)
+    }
 
-    val wordmarkReveal = remember { Animatable(0f) }
+    val wordmarkReveal = remember {
+        Animatable(if (skipAnimation) 1f else 0f)
+    }
 
     val fPainter = painterResource(R.drawable.brand_symbol_f)
     val pPainter = painterResource(R.drawable.brand_symbol_p)
@@ -52,6 +64,7 @@ fun SplashAnimatedLogo(
     val wordmarkColor = FleetPilotTheme.colors.brandWordmark
 
     LaunchedEffect(Unit) {
+        if (skipAnimation) return@LaunchedEffect
 
         // F — pionowa część
         fHeight.animateTo(
