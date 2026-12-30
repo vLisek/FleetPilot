@@ -31,9 +31,7 @@ fun FleetPilotButton(
 ) {
     val colors = FleetPilotTheme.colors
 
-    val buttonModifier = modifier
-        .fillMaxWidth()
-        .heightIn(min = 48.dp)
+    val buttonModifier = modifier.heightIn(min = 48.dp)
 
     when (variant) {
         FleetPilotButtonVariant.PRIMARY -> {

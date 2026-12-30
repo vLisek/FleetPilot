@@ -1,4 +1,3 @@
-
 package com.madebylisek.fleetpilot.core.components
 
 import androidx.compose.foundation.text.KeyboardOptions
@@ -48,6 +47,13 @@ fun FleetPilotPasswordField(
         } else {
             PasswordVisualTransformation()
         },
+        leadingIcon = {
+            Icon(
+                painter = painterResource(R.drawable.ic_lock),
+                contentDescription = null,
+                tint = FleetPilotTheme.colors.onSurfaceVariant
+            )
+        },
         trailingIcon = {
             IconButton(
                 enabled = enabled,
@@ -58,9 +64,9 @@ fun FleetPilotPasswordField(
                 Icon(
                     painter = painterResource(
                         if (passwordVisible) {
-                            R.drawable.ic_visibility_off
-                        } else {
                             R.drawable.ic_visibility
+                        } else {
+                            R.drawable.ic_visibility_off
                         }
                     ),
                     contentDescription = if (passwordVisible) {
