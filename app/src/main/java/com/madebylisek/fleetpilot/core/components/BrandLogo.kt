@@ -1,4 +1,3 @@
-
 package com.madebylisek.fleetpilot.core.components
 
 import androidx.compose.foundation.Image
