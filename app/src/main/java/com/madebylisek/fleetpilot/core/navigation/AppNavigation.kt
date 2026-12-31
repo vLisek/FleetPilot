@@ -1,10 +1,19 @@
 package com.madebylisek.fleetpilot.core.navigation
 
+import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.madebylisek.fleetpilot.feature.auth.EmailVerificationRoute
+import com.madebylisek.fleetpilot.feature.auth.EmailVerificationViewModel
 import com.madebylisek.fleetpilot.feature.auth.LoginRoute
+import com.madebylisek.fleetpilot.feature.auth.LoginViewModel
 import com.madebylisek.fleetpilot.feature.auth.OwnerRegistrationRoute
 import com.madebylisek.fleetpilot.feature.auth.PasswordResetRoute
 
@@ -12,7 +21,12 @@ private object Routes {
     const val LOGIN = "login"
     const val PASSWORD_RESET = "password_reset"
     const val OWNER_REGISTRATION = "owner_registration"
+    const val EMAIL_VERIFICATION = "email_verification"
 }
+
+private const val UID = "uid"
+private const val SEND_AUTOMATICALLY = "sendAutomatically"
+private const val AUTO_SEND_CONSUMED = "autoSendConsumed"
 
 @Composable
 fun AppNavigation() {
@@ -48,7 +62,48 @@ fun AppNavigation() {
         }
 
         composable(Routes.OWNER_REGISTRATION) {
-            OwnerRegistrationRoute(onBackClick = { navController.popBackStack() })
+            OwnerRegistrationRoute(
+                onBackClick = { navController.popBackStack() },
+                onRegistrationComplete = { verification ->
+                    if (navController.currentDestination?.route == Routes.OWNER_REGISTRATION) {
+                        val uid = Uri.encode(verification.uid)
+                        navController.navigate(
+                            "${Routes.EMAIL_VERIFICATION}/$uid?sendAutomatically=${verification.sendAutomatically}"
+                        ) {
+                            popUpTo(Routes.OWNER_REGISTRATION) { inclusive = true }
+                            launchSingleTop = true
+                        }
+                    }
+                }
+            )
+        }
+
+        composable(
+            route = "${Routes.EMAIL_VERIFICATION}/{$UID}?$SEND_AUTOMATICALLY={$SEND_AUTOMATICALLY}",
+            arguments = listOf(
+                navArgument(UID) { type = NavType.StringType },
+                navArgument(SEND_AUTOMATICALLY) {
+                    type = NavType.BoolType
+                    defaultValue = false
+                }
+            )
+        ) { entry ->
+            val loginEntry = remember(entry) { navController.getBackStackEntry(Routes.LOGIN) }
+            val verificationViewModel: EmailVerificationViewModel = viewModel(viewModelStoreOwner = loginEntry)
+            EmailVerificationRoute(
+                uid = requireNotNull(entry.arguments?.getString(UID)),
+                takeAutomaticSend = {
+                    val shouldSend = entry.arguments?.getBoolean(SEND_AUTOMATICALLY) == true &&
+                        entry.savedStateHandle.get<Boolean>(AUTO_SEND_CONSUMED) != true
+                    if (shouldSend) entry.savedStateHandle[AUTO_SEND_CONSUMED] = true
+                    shouldSend
+                },
+                onSignedOut = {
+                    ViewModelProvider(loginEntry)[LoginViewModel::class.java].resetAfterSignOut()
+                    navController.popBackStack()
+                },
+                viewModel = verificationViewModel
+            )
         }
     }
 }

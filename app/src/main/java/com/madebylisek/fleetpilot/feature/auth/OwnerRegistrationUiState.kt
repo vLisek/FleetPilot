@@ -20,5 +20,8 @@ data class OwnerRegistrationUiState(
     val passwordError: String? = null,
     val termsError: String? = null,
     val requestError: String? = null,
-    val isLoading: Boolean = false
+    val isLoading: Boolean = false,
+    val verification: OwnerVerificationEntry? = null
 )
+
+data class OwnerVerificationEntry(val uid: String, val sendAutomatically: Boolean)

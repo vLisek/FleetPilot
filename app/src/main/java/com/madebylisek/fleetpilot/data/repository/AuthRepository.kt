@@ -32,6 +32,20 @@ class AuthRepository(
         auth.sendPasswordResetEmail(email).await()
     }
 
+    suspend fun reloadUser(uid: String): FirebaseUser? {
+        val user = currentUser?.takeIf { it.uid == uid } ?: return null
+        user.reload().await()
+        return currentUser?.takeIf { it.uid == uid }
+    }
+
+    suspend fun sendEmailVerification(user: FirebaseUser) {
+        user.sendEmailVerification().await()
+    }
+
+    suspend fun refreshIdToken(user: FirebaseUser) {
+        user.getIdToken(true).await()
+    }
+
     fun signOut() {
         auth.signOut()
     }

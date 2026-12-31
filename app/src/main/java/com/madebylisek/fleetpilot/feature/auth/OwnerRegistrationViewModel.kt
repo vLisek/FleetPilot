@@ -87,7 +87,7 @@ class OwnerRegistrationViewModel(
                         it.copy(step = OwnerRegistrationStep.SAVE_PROFILE, isLoading = false)
                     }
                 } else {
-                    showProfileResult(profile.role)
+                    showProfileResult(user.uid, profile.role, profileCreated = false)
                 }
             } catch (exception: CancellationException) {
                 throw exception
@@ -171,13 +171,16 @@ class OwnerRegistrationViewModel(
 
     private suspend fun saveProfile(user: FirebaseUser, fullName: String) {
         try {
-            val role = userRepository.createOwnerProfileIfMissing(
+            val result = userRepository.createOwnerProfileIfMissing(
                 uid = user.uid,
                 fullName = fullName,
                 email = requireNotNull(user.email)
             )
-            if (authRepository.currentUser?.uid == user.uid) showProfileResult(role)
-            else showSessionChanged()
+            if (authRepository.currentUser?.uid == user.uid) {
+                showProfileResult(user.uid, result.role, result.created)
+            } else {
+                showSessionChanged()
+            }
         } catch (exception: CancellationException) {
             throw exception
         } catch (exception: Exception) {
@@ -190,12 +193,25 @@ class OwnerRegistrationViewModel(
         }
     }
 
-    private fun showProfileResult(role: UserRole) {
+    private fun showProfileResult(uid: String, role: UserRole, profileCreated: Boolean) {
         val step = when (role) {
             UserRole.OWNER -> OwnerRegistrationStep.COMPLETE
             UserRole.DRIVER -> OwnerRegistrationStep.ROLE_CONFLICT
         }
-        _uiState.update { it.copy(step = step, password = "", isLoading = false, requestError = null) }
+        val verification = if (role == UserRole.OWNER) {
+            OwnerVerificationEntry(uid, sendAutomatically = profileCreated)
+        } else {
+            null
+        }
+        _uiState.update {
+            it.copy(
+                step = step,
+                password = "",
+                isLoading = false,
+                requestError = null,
+                verification = verification
+            )
+        }
     }
 
     private fun showSessionChanged() {

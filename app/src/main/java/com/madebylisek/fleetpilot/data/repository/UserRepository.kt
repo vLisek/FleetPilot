@@ -8,6 +8,8 @@ import com.madebylisek.fleetpilot.data.model.UserProfile
 import com.madebylisek.fleetpilot.data.model.UserRole
 import kotlinx.coroutines.tasks.await
 
+data class OwnerProfileWriteResult(val role: UserRole, val created: Boolean)
+
 class UserRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance()
 ) {
@@ -19,12 +21,16 @@ class UserRepository(
         return if (snapshot.exists()) snapshot.toUserProfile() else null
     }
 
-    suspend fun createOwnerProfileIfMissing(uid: String, fullName: String, email: String): UserRole {
+    suspend fun createOwnerProfileIfMissing(
+        uid: String,
+        fullName: String,
+        email: String
+    ): OwnerProfileWriteResult {
         val document = users.document(uid)
         return firestore.runTransaction { transaction ->
             val existingProfile = transaction.get(document)
             if (existingProfile.exists()) {
-                existingProfile.readRole()
+                OwnerProfileWriteResult(existingProfile.readRole(), created = false)
             } else {
                 transaction.set(
                     document,
@@ -38,7 +44,7 @@ class UserRepository(
                         "privacyAcknowledgedAt" to FieldValue.serverTimestamp()
                     )
                 )
-                UserRole.OWNER
+                OwnerProfileWriteResult(UserRole.OWNER, created = true)
             }
         }.await()
     }
