@@ -18,7 +18,7 @@ class OrganizationRepository(
         val profile = users.document(ownerId).get(Source.SERVER).await()
         check(!profile.metadata.hasPendingWrites())
         val organizationId = profile.ownerOrganizationId() ?: return null
-        return getOrganization(organizationId, ownerId)
+        return getOwnedOrganization(organizationId, ownerId)
     }
 
     suspend fun createOrGetForOwner(ownerId: String, name: String, nip: String?): Organization {
@@ -44,7 +44,7 @@ class OrganizationRepository(
             }
         }.await()
 
-        return getOrganization(organizationId, ownerId)
+        return getOwnedOrganization(organizationId, ownerId)
     }
 
     private fun DocumentSnapshot.ownerOrganizationId(): String? {
@@ -52,15 +52,17 @@ class OrganizationRepository(
         return getString("organizationId")
     }
 
-    private suspend fun getOrganization(id: String, ownerId: String): Organization {
+    private suspend fun getOwnedOrganization(id: String, ownerId: String): Organization =
+        getOrganization(id).also { check(it.ownerId == ownerId) }
+
+    suspend fun getOrganization(id: String): Organization {
         val document = organizations.document(id).get(Source.SERVER).await()
         check(document.exists() && !document.metadata.hasPendingWrites())
-        check(document.getString("ownerId") == ownerId)
         return Organization(
             id = document.id,
             name = requireNotNull(document.getString("name")),
             nip = document.getString("nip"),
-            ownerId = ownerId,
+            ownerId = requireNotNull(document.getString("ownerId")),
             createdAt = requireNotNull(document.getTimestamp("createdAt"))
         )
     }

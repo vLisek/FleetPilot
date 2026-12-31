@@ -14,7 +14,9 @@ fun OwnerRegistrationRoute(
     viewModel: OwnerRegistrationViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    BackHandler(enabled = state.isLoading) {}
+    BackHandler {
+        if (!state.isLoading) onBackClick()
+    }
 
     LaunchedEffect(state.verification) {
         state.verification?.let(onRegistrationComplete)

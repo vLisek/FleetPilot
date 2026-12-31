@@ -64,7 +64,7 @@ fun OrganizationCreationScreen(
         ) {
             FleetPilotIconButton(
                 iconRes = R.drawable.ic_arrow_back,
-                contentDescription = "Wróć do weryfikacji adresu e-mail",
+                contentDescription = "Wyloguj i wróć do logowania",
                 onClick = onBackClick,
                 enabled = !state.isLoading,
                 modifier = Modifier.background(colors.surfaceContainer, CircleShape)

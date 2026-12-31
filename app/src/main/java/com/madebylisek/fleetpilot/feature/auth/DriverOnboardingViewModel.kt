@@ -136,6 +136,7 @@ class DriverOnboardingViewModel(
                 return@request
             }
             savedStateHandle[NAME] = name
+            savedStateHandle[REGISTRATION_UID] = user.uid
             _uiState.update {
                 it.copy(
                     fullName = name,
@@ -161,6 +162,10 @@ class DriverOnboardingViewModel(
         refreshSession()
         return true
     }
+
+    fun resumeAcceptance(uid: String): Boolean =
+        savedStateHandle.get<String>(REGISTRATION_UID) == uid &&
+            _uiState.value.termsAccepted && openAcceptance(uid)
 
     fun acceptInvitation() {
         val state = _uiState.value
@@ -206,6 +211,7 @@ class DriverOnboardingViewModel(
         savedStateHandle.remove<String>(ORGANIZATION)
         savedStateHandle.remove<String>(NAME)
         savedStateHandle.remove<Boolean>(TERMS)
+        savedStateHandle.remove<String>(REGISTRATION_UID)
         savedStateHandle.remove<String>(VERIFIED_UID)
         savedStateHandle.remove<String>(COMPLETE_UID)
         savedStateHandle.remove<Boolean>(RESUME)
@@ -265,6 +271,7 @@ class DriverOnboardingViewModel(
         const val ORGANIZATION = "driver.organization"
         const val NAME = "driver.name"
         const val TERMS = "driver.terms"
+        const val REGISTRATION_UID = "driver.registrationUid"
         const val VERIFIED_UID = "driver.verifiedUid"
         const val COMPLETE_UID = "driver.completeUid"
         const val RESUME = "driver.resumeAfterLogin"

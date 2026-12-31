@@ -12,6 +12,7 @@ fun LoginRoute(
     onForgotPasswordClick: () -> Unit,
     onCreateAccountClick: () -> Unit,
     onInvitationClick: () -> Unit,
+    skipStartupIntro: Boolean = false,
     viewModel: LoginViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -30,6 +31,7 @@ fun LoginRoute(
         onLoginClick = viewModel::login,
         onForgotPasswordClick = onForgotPasswordClick,
         onCreateAccountClick = onCreateAccountClick,
-        onInvitationClick = onInvitationClick
+        onInvitationClick = onInvitationClick,
+        skipStartupIntro = skipStartupIntro
     )
 }

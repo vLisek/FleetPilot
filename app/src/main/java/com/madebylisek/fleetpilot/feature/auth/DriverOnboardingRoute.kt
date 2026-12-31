@@ -12,7 +12,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 fun DriverOnboardingRoute(
     viewModel: DriverOnboardingViewModel,
     onVerifyEmail: (DriverVerificationRequest) -> Unit,
-    onLogin: (resume: Boolean, signOut: Boolean) -> Unit
+    onLogin: (resume: Boolean, signOut: Boolean) -> Unit,
+    onComplete: () -> Unit
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -25,6 +26,9 @@ fun DriverOnboardingRoute(
             onVerifyEmail(it)
             viewModel.consumeVerificationRequest()
         }
+    }
+    LaunchedEffect(state.step) {
+        if (state.step == DriverOnboardingStep.COMPLETE) onComplete()
     }
 
     val goBack: () -> Unit = {

@@ -23,11 +23,6 @@ class LoginViewModel(
     private val _loginSuccessful = MutableStateFlow(false)
     val loginSuccessful = _loginSuccessful.asStateFlow()
 
-    fun resetAfterSignOut() {
-        _loginSuccessful.value = false
-        _uiState.value = LoginUiState()
-    }
-
     fun onEmailChange(value: String) {
         _uiState.update {
             it.copy(

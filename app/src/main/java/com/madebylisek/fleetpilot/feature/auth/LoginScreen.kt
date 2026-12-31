@@ -58,7 +58,8 @@ fun LoginScreen(
     onForgotPasswordClick: () -> Unit,
     onCreateAccountClick: () -> Unit,
     onInvitationClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    skipStartupIntro: Boolean = false
 ) {
     val colors = FleetPilotTheme.colors
 
@@ -80,7 +81,7 @@ fun LoginScreen(
         }
     }
 
-    var introCompleted by rememberSaveable { mutableStateOf(false) }
+    var introCompleted by rememberSaveable { mutableStateOf(skipStartupIntro) }
 
     val skipIntro = remember { introCompleted }
 

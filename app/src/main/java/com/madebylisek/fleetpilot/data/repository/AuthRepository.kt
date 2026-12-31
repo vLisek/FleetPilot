@@ -2,6 +2,8 @@ package com.madebylisek.fleetpilot.data.repository
 
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
 
 class AuthRepository(
@@ -10,6 +12,12 @@ class AuthRepository(
 
     val currentUser: FirebaseUser?
         get() = auth.currentUser
+
+    fun observeSessionUid() = callbackFlow {
+        val listener = FirebaseAuth.AuthStateListener { trySend(it.currentUser?.uid) }
+        auth.addAuthStateListener(listener)
+        awaitClose { auth.removeAuthStateListener(listener) }
+    }
 
     suspend fun createAccount(email: String, password: String): FirebaseUser {
         val result = auth.createUserWithEmailAndPassword(email, password).await()

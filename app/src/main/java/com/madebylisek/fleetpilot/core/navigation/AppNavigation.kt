@@ -1,188 +1,234 @@
 package com.madebylisek.fleetpilot.core.navigation
 
-import android.net.Uri
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.lifecycle.ViewModelProvider
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.NavType
+import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
-import androidx.navigation.navArgument
+import com.madebylisek.fleetpilot.data.model.UserRole
 import com.madebylisek.fleetpilot.feature.auth.DriverOnboardingRoute
 import com.madebylisek.fleetpilot.feature.auth.DriverOnboardingViewModel
 import com.madebylisek.fleetpilot.feature.auth.EmailVerificationRoute
 import com.madebylisek.fleetpilot.feature.auth.EmailVerificationViewModel
 import com.madebylisek.fleetpilot.feature.auth.LoginRoute
-import com.madebylisek.fleetpilot.feature.auth.LoginViewModel
 import com.madebylisek.fleetpilot.feature.auth.OrganizationCreationRoute
 import com.madebylisek.fleetpilot.feature.auth.OwnerRegistrationRoute
 import com.madebylisek.fleetpilot.feature.auth.PasswordResetRoute
+import com.madebylisek.fleetpilot.feature.auth.ResumeProfileScreen
+import com.madebylisek.fleetpilot.feature.auth.SessionState
+import com.madebylisek.fleetpilot.feature.auth.SessionStatusScreen
+import com.madebylisek.fleetpilot.feature.auth.SessionViewModel
+import com.madebylisek.fleetpilot.feature.driver.workspace.DriverWorkspaceScreen
+import com.madebylisek.fleetpilot.feature.owner.dashboard.OwnerDashboardScreen
+
+private const val APP_GRAPH = "fleetpilot"
 
 private object Routes {
+    const val STARTUP = "startup"
     const val LOGIN = "login"
     const val PASSWORD_RESET = "password_reset"
+    const val RESUME_PROFILE = "resume_profile"
     const val OWNER_REGISTRATION = "owner_registration"
+    const val DRIVER_ONBOARDING = "driver_onboarding"
     const val EMAIL_VERIFICATION = "email_verification"
     const val ORGANIZATION_CREATION = "organization_creation"
-    const val DRIVER_ONBOARDING = "driver_onboarding"
+    const val OWNER_DASHBOARD = "owner_dashboard"
+    const val DRIVER_WORKSPACE = "driver_workspace"
 }
 
-private const val UID = "uid"
-private const val SEND_AUTOMATICALLY = "sendAutomatically"
-private const val DRIVER = "driver"
-private const val AUTO_SEND_CONSUMED = "autoSendConsumed"
-
 @Composable
-fun AppNavigation() {
+fun AppNavigation(sessionViewModel: SessionViewModel) {
     val navController = rememberNavController()
+    val destination by sessionViewModel.state.collectAsStateWithLifecycle()
+    val session = destination
+    val driverViewModel: DriverOnboardingViewModel = viewModel()
+    val verificationViewModel: EmailVerificationViewModel = viewModel()
+    var loginIntroConsumed by rememberSaveable { mutableStateOf(false) }
+    val currentSession by rememberUpdatedState(session)
 
-    NavHost(
-        navController = navController,
-        startDestination = Routes.LOGIN
-    ) {
-        composable(Routes.LOGIN) { entry ->
-            val driverViewModel: DriverOnboardingViewModel = viewModel(viewModelStoreOwner = entry)
-            val openDriver: () -> Unit = {
-                if (navController.currentBackStackEntry == entry) {
-                    navController.navigate(Routes.DRIVER_ONBOARDING) { launchSingleTop = true }
-                }
+    val signOut: () -> Unit = {
+        verificationViewModel.resetSession()
+        driverViewModel.clearInvitation()
+        sessionViewModel.signOut()
+    }
+
+    if (session is SessionState.Checking || session is SessionState.Error) {
+        SessionStatusScreen(
+            error = (session as? SessionState.Error)?.message,
+            onRetry = { sessionViewModel.resolve() },
+            onSignOut = signOut
+        )
+        return
+    }
+
+    fun openRegistration(route: String) {
+        sessionViewModel.beginOnboarding()
+        navController.navigate(route) { launchSingleTop = true }
+    }
+
+    NavHost(navController = navController, startDestination = Routes.STARTUP, route = APP_GRAPH) {
+        composable(Routes.STARTUP) {}
+
+        composable(Routes.LOGIN) {
+            if (currentSession is SessionState.SignedOut) {
+                val skipIntro = remember { loginIntroConsumed }
+                LaunchedEffect(Unit) { loginIntroConsumed = true }
+                LoginRoute(
+                    onLoginSuccess = sessionViewModel::onLoginSucceeded,
+                    onForgotPasswordClick = {
+                        navController.navigate(Routes.PASSWORD_RESET) { launchSingleTop = true }
+                    },
+                    onCreateAccountClick = { openRegistration(Routes.OWNER_REGISTRATION) },
+                    onInvitationClick = { openRegistration(Routes.DRIVER_ONBOARDING) },
+                    skipStartupIntro = skipIntro
+                )
             }
-            LoginRoute(
-                onLoginSuccess = {
-                    if (navController.currentBackStackEntry == entry &&
-                        driverViewModel.consumeResumeAfterLogin()
-                    ) openDriver()
-                },
-                onForgotPasswordClick = {
-                    navController.navigate(Routes.PASSWORD_RESET) {
-                        launchSingleTop = true
-                    }
-                },
-                onCreateAccountClick = {
-                    navController.navigate(Routes.OWNER_REGISTRATION) {
-                        launchSingleTop = true
-                    }
-                },
-                onInvitationClick = openDriver
-            )
         }
 
         composable(Routes.PASSWORD_RESET) {
-            PasswordResetRoute(
-                onBackClick = {
-                    navController.popBackStack()
-                }
-            )
+            if (currentSession is SessionState.SignedOut) {
+                PasswordResetRoute(onBackClick = { navController.popBackStack() })
+            }
         }
 
-        composable(Routes.OWNER_REGISTRATION) {
-            OwnerRegistrationRoute(
-                onBackClick = { navController.popBackStack() },
-                onRegistrationComplete = { verification ->
-                    if (navController.currentDestination?.route == Routes.OWNER_REGISTRATION) {
-                        val uid = Uri.encode(verification.uid)
-                        navController.navigate(
-                            "${Routes.EMAIL_VERIFICATION}/$uid?sendAutomatically=${verification.sendAutomatically}"
-                        ) {
-                            popUpTo(Routes.OWNER_REGISTRATION) { inclusive = true }
-                            launchSingleTop = true
+        composable(Routes.RESUME_PROFILE) {
+            if (currentSession is SessionState.ResumeProfile) {
+                ResumeProfileScreen(
+                    onOwner = { openRegistration(Routes.OWNER_REGISTRATION) },
+                    onDriver = { openRegistration(Routes.DRIVER_ONBOARDING) },
+                    onSignOut = signOut
+                )
+            }
+        }
+
+        composable(Routes.OWNER_REGISTRATION) { entry ->
+            if (currentSession.canOpenRegistration()) {
+                OwnerRegistrationRoute(
+                    onBackClick = { sessionViewModel.resolve() },
+                    onRegistrationComplete = { verification ->
+                        if (navController.currentBackStackEntry == entry) {
+                            sessionViewModel.resolve(verification.uid.takeIf { verification.sendAutomatically })
                         }
                     }
-                }
-            )
+                )
+            }
         }
 
         composable(Routes.DRIVER_ONBOARDING) { entry ->
-            val loginEntry = remember(entry) { navController.getBackStackEntry(Routes.LOGIN) }
-            val driverViewModel: DriverOnboardingViewModel = viewModel(viewModelStoreOwner = loginEntry)
-            val verificationViewModel: EmailVerificationViewModel = viewModel(viewModelStoreOwner = loginEntry)
-            DriverOnboardingRoute(
-                viewModel = driverViewModel,
-                onVerifyEmail = { verification ->
-                    if (navController.currentBackStackEntry == entry) {
-                        val uid = Uri.encode(verification.uid)
-                        navController.navigate(
-                            "${Routes.EMAIL_VERIFICATION}/$uid?$SEND_AUTOMATICALLY=${verification.sendAutomatically}&$DRIVER=true"
-                        ) { launchSingleTop = true }
-                    }
-                },
-                onLogin = { resume, signOut ->
-                    if (navController.currentBackStackEntry == entry) {
-                        val signedOut = signOut && verificationViewModel.signOut()
-                        driverViewModel.prepareLogin(resume, signOut && !signedOut)
-                        ViewModelProvider(loginEntry)[LoginViewModel::class.java].resetAfterSignOut()
-                        navController.popBackStack()
-                    }
-                }
-            )
-        }
-
-        composable(
-            route = "${Routes.EMAIL_VERIFICATION}/{$UID}?$SEND_AUTOMATICALLY={$SEND_AUTOMATICALLY}&$DRIVER={$DRIVER}",
-            arguments = listOf(
-                navArgument(UID) { type = NavType.StringType },
-                navArgument(SEND_AUTOMATICALLY) {
-                    type = NavType.BoolType
-                    defaultValue = false
-                },
-                navArgument(DRIVER) {
-                    type = NavType.BoolType
-                    defaultValue = false
-                }
-            )
-        ) { entry ->
-            val loginEntry = remember(entry) { navController.getBackStackEntry(Routes.LOGIN) }
-            val verificationViewModel: EmailVerificationViewModel = viewModel(viewModelStoreOwner = loginEntry)
-            val uid = requireNotNull(entry.arguments?.getString(UID))
-            val driverViewModel = if (entry.arguments?.getBoolean(DRIVER) == true) {
-                viewModel<DriverOnboardingViewModel>(viewModelStoreOwner = loginEntry)
-            } else {
-                null
-            }
-            EmailVerificationRoute(
-                uid = uid,
-                continueLabel = if (driverViewModel == null) "Przejdź do organizacji"
-                else "Przejdź do akceptacji",
-                takeAutomaticSend = {
-                    val shouldSend = entry.arguments?.getBoolean(SEND_AUTOMATICALLY) == true &&
-                        entry.savedStateHandle.get<Boolean>(AUTO_SEND_CONSUMED) != true
-                    if (shouldSend) entry.savedStateHandle[AUTO_SEND_CONSUMED] = true
-                    shouldSend
-                },
-                onSignedOut = {
-                    ViewModelProvider(loginEntry)[LoginViewModel::class.java].resetAfterSignOut()
-                    if (driverViewModel == null) {
-                        navController.popBackStack()
-                    } else {
-                        driverViewModel.prepareLogin(resume = true, signOut = false)
-                        navController.popBackStack(Routes.LOGIN, inclusive = false)
-                    }
-                },
-                onContinue = {
-                    if (navController.currentBackStackEntry == entry) {
-                        if (driverViewModel == null) {
-                            navController.navigate("${Routes.ORGANIZATION_CREATION}/${Uri.encode(uid)}") {
-                                launchSingleTop = true
-                            }
-                        } else if (driverViewModel.openAcceptance(uid)) {
-                            navController.popBackStack()
+            if (currentSession.canOpenRegistration()) {
+                DriverOnboardingRoute(
+                    viewModel = driverViewModel,
+                    onVerifyEmail = { verification ->
+                        if (navController.currentBackStackEntry == entry) {
+                            sessionViewModel.resolve(verification.uid.takeIf { verification.sendAutomatically })
                         }
+                    },
+                    onLogin = { resume, signOutRequested ->
+                        if (navController.currentBackStackEntry == entry) {
+                            driverViewModel.prepareLogin(resume, signOut = false)
+                            if (signOutRequested) {
+                                verificationViewModel.resetSession()
+                                sessionViewModel.signOut()
+                            } else {
+                                sessionViewModel.resolve()
+                            }
+                        }
+                    },
+                    onComplete = {
+                        if (navController.currentBackStackEntry == entry) sessionViewModel.resolve()
                     }
-                },
-                viewModel = verificationViewModel
-            )
+                )
+            }
         }
 
-        composable(
-            route = "${Routes.ORGANIZATION_CREATION}/{$UID}",
-            arguments = listOf(navArgument(UID) { type = NavType.StringType })
-        ) { entry ->
-            OrganizationCreationRoute(
-                uid = requireNotNull(entry.arguments?.getString(UID)),
-                onBackClick = { navController.popBackStack() }
-            )
+        composable(Routes.EMAIL_VERIFICATION) { entry ->
+            val verification = currentSession as? SessionState.VerifyEmail
+            if (verification != null) {
+                EmailVerificationRoute(
+                    uid = verification.uid,
+                    continueLabel = "Kontynuuj",
+                    takeAutomaticSend = { sessionViewModel.takeAutomaticVerification(verification.uid) },
+                    onSignedOut = { sessionViewModel.resolve() },
+                    onContinue = {
+                        if (navController.currentBackStackEntry == entry) sessionViewModel.resolve()
+                    },
+                    viewModel = verificationViewModel
+                )
+            }
         }
+
+        composable(Routes.ORGANIZATION_CREATION) { entry ->
+            val creation = currentSession as? SessionState.CreateOrganization
+            if (creation != null) {
+                OrganizationCreationRoute(
+                    uid = creation.uid,
+                    onBackClick = signOut,
+                    onCreated = {
+                        if (navController.currentBackStackEntry == entry) sessionViewModel.resolve()
+                    }
+                )
+            }
+        }
+
+        composable(Routes.OWNER_DASHBOARD) {
+            val workspace = currentSession as? SessionState.Workspace
+            if (workspace?.role == UserRole.OWNER) {
+                OwnerDashboardScreen(workspace.organization.name, signOut)
+            }
+        }
+
+        composable(Routes.DRIVER_WORKSPACE) {
+            val workspace = currentSession as? SessionState.Workspace
+            if (workspace?.role == UserRole.DRIVER) {
+                DriverWorkspaceScreen(workspace.organization.name, signOut)
+            }
+        }
+    }
+
+    LaunchedEffect(session) {
+        if (!sessionViewModel.consumeNavigation(session)) return@LaunchedEffect
+        if (session !is SessionState.VerifyEmail) verificationViewModel.resetSession()
+        val route = when (session) {
+            is SessionState.SignedOut -> Routes.LOGIN
+            is SessionState.VerifyEmail -> Routes.EMAIL_VERIFICATION
+            is SessionState.ResumeProfile -> {
+                val resumeFromLogin = driverViewModel.consumeResumeAfterLogin()
+                if (driverViewModel.resumeAcceptance(session.uid) || resumeFromLogin) {
+                    Routes.DRIVER_ONBOARDING
+                } else {
+                    Routes.RESUME_PROFILE
+                }
+            }
+            is SessionState.CreateOrganization -> Routes.ORGANIZATION_CREATION
+            is SessionState.Workspace -> when (session.role) {
+                UserRole.OWNER -> Routes.OWNER_DASHBOARD
+                UserRole.DRIVER -> {
+                    driverViewModel.clearInvitation()
+                    Routes.DRIVER_WORKSPACE
+                }
+            }
+            SessionState.Checking, is SessionState.Error -> return@LaunchedEffect
+        }
+        if (session !is SessionState.SignedOut) loginIntroConsumed = true
+        navController.replaceRoot(route)
+    }
+}
+
+private fun SessionState.canOpenRegistration(): Boolean =
+    this is SessionState.SignedOut || this is SessionState.ResumeProfile
+
+private fun NavHostController.replaceRoot(route: String) {
+    navigate(route) {
+        popUpTo(APP_GRAPH)
+        launchSingleTop = true
     }
 }

@@ -11,12 +11,16 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 fun OrganizationCreationRoute(
     uid: String,
     onBackClick: () -> Unit,
+    onCreated: () -> Unit,
     viewModel: OrganizationCreationViewModel = viewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     LaunchedEffect(uid, viewModel) {
         viewModel.start(uid)
+    }
+    LaunchedEffect(state.organization) {
+        if (state.organization != null) onCreated()
     }
     BackHandler(enabled = state.isLoading) {}
 

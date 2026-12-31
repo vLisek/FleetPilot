@@ -18,7 +18,9 @@ class UserRepository(
     suspend fun getProfile(uid: String): UserProfile? {
         val snapshot = users.document(uid).get(Source.SERVER).await()
         check(!snapshot.metadata.hasPendingWrites())
-        return if (snapshot.exists()) snapshot.toUserProfile() else null
+        if (!snapshot.exists()) return null
+        check(snapshot.contains("organizationId"))
+        return snapshot.toUserProfile()
     }
 
     suspend fun createOwnerProfileIfMissing(

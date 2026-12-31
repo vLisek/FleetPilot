@@ -10,10 +10,12 @@ import com.google.firebase.auth.FirebaseAuthInvalidUserException
 import com.madebylisek.fleetpilot.data.repository.AuthRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class EmailVerificationViewModel(
@@ -28,9 +30,11 @@ class EmailVerificationViewModel(
 
     private var activeUid: String? = null
     private var countdown: Job? = null
+    private var request: Job? = null
 
     fun start(uid: String, sendAutomatically: Boolean) {
         if (activeUid == uid) return
+        resetSession()
 
         activeUid = uid
         val user = authRepository.currentUser?.takeIf { it.uid == uid }
@@ -65,10 +69,15 @@ class EmailVerificationViewModel(
         if (activeUid == null || _uiState.value.pendingAction != null) return false
 
         authRepository.signOut()
+        resetSession()
+        return true
+    }
+
+    fun resetSession() {
+        request?.cancel()
         countdown?.cancel()
         activeUid = null
         _uiState.value = EmailVerificationUiState()
-        return true
     }
 
     private fun perform(action: EmailVerificationAction, reportPending: Boolean = false) {
@@ -77,7 +86,7 @@ class EmailVerificationViewModel(
         if (state.pendingAction != null || state.sessionUnavailable || state.isVerified) return
 
         _uiState.update { it.copy(pendingAction = action, message = null, error = null) }
-        viewModelScope.launch {
+        request = viewModelScope.launch {
             try {
                 val user = authRepository.reloadUser(uid)
                 val email = user?.email
@@ -126,7 +135,9 @@ class EmailVerificationViewModel(
                     it.copy(error = "Nie udało się dokończyć operacji. Spróbuj ponownie.")
                 }
             } finally {
-                _uiState.update { it.copy(pendingAction = null) }
+                if (currentCoroutineContext().isActive) {
+                    _uiState.update { it.copy(pendingAction = null) }
+                }
             }
         }
     }
