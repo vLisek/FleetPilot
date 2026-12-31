@@ -1,0 +1,320 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSelf(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    function isNewOwnerProfile(profile) {
+      let fields = [
+        'fullName', 'email', 'role', 'organizationId',
+        'createdAt', 'termsAcceptedAt', 'privacyAcknowledgedAt'
+      ];
+
+      return profile.keys().hasAll(fields)
+        && profile.keys().hasOnly(fields)
+        && profile.fullName is string
+        && profile.fullName == profile.fullName.trim()
+        && profile.fullName.matches('(?s).{1,100}')
+        && profile.email is string
+        && profile.email == request.auth.token.email
+        && profile.role == 'OWNER'
+        && profile.organizationId == null
+        && profile.createdAt == request.time
+        && profile.termsAcceptedAt == request.time
+        && profile.privacyAcknowledgedAt == request.time;
+    }
+
+    function isVerifiedSelf(uid) {
+      return isSelf(uid) && request.auth.token.email_verified == true;
+    }
+
+    function isUnassignedOwner(profile) {
+      return profile.role == 'OWNER' && profile.organizationId == null;
+    }
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function organizationPath(organizationId) {
+      return /databases/$(database)/documents/organizations/$(organizationId);
+    }
+
+    function hasValidNipChecksum(nip) {
+      let sum = int(nip[0]) * 6 + int(nip[1]) * 5 + int(nip[2]) * 7
+        + int(nip[3]) * 2 + int(nip[4]) * 3 + int(nip[5]) * 4
+        + int(nip[6]) * 5 + int(nip[7]) * 6 + int(nip[8]) * 7;
+      return sum % 11 == int(nip[9]);
+    }
+
+    function isValidNip(nip) {
+      return nip == null
+        || (nip is string && nip.matches('[0-9]{10}') && hasValidNipChecksum(nip));
+    }
+
+    function isNewOrganization(organization) {
+      let fields = ['name', 'nip', 'ownerId', 'createdAt'];
+      return organization.keys().hasAll(fields)
+        && organization.keys().hasOnly(fields)
+        && organization.name is string
+        && organization.name == organization.name.trim()
+        && organization.name.matches('(?s).{1,100}')
+        && isValidNip(organization.nip)
+        && organization.ownerId is string
+        && organization.ownerId == request.auth.uid
+        && organization.createdAt == request.time;
+    }
+
+    function assignsNewOrganization(uid) {
+      let organizationId = request.resource.data.organizationId;
+      return isUnassignedOwner(resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['organizationId'])
+        && organizationId is string
+        && organizationId.matches('[^/]+')
+        && !exists(organizationPath(organizationId))
+        && getAfter(organizationPath(organizationId)).data.ownerId == uid;
+    }
+
+    match /users/{uid} {
+      allow get: if isSelf(uid);
+      allow create: if isSelf(uid) && (isNewOwnerProfile(request.resource.data)
+        || (isVerifiedSelf(uid) && isNewDriverProfile(uid, request.resource.data)));
+      allow update: if isVerifiedSelf(uid) && assignsNewOrganization(uid);
+      allow list, delete: if false;
+    }
+
+    match /organizations/{organizationId} {
+      allow get: if isSelf(resource.data.ownerId) || isDriverInOrganization(organizationId);
+      allow create: if request.auth != null
+        && request.auth.token.email_verified == true
+        && isNewOrganization(request.resource.data)
+        && isUnassignedOwner(get(userPath(request.auth.uid)).data)
+        && getAfter(userPath(request.auth.uid)).data.organizationId == organizationId;
+      allow list, update, delete: if false;
+    }
+
+    function invitationPath(code) {
+      return /databases/$(database)/documents/invitations/$(code);
+    }
+
+    function invitationPreviewPath(code) {
+      return /databases/$(database)/documents/invitationPreviews/$(code);
+    }
+
+    function isInvitationCode(code) {
+      return code.matches('[0-9a-f]{32}');
+    }
+
+    function isOwnerInOrganization(profile, organizationId) {
+      return profile.role == 'OWNER' && profile.organizationId == organizationId;
+    }
+
+    function ownsInvitationOrganization(organizationId) {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && organizationId is string
+        && organizationId.matches('[^/]+')
+        && isOwnerInOrganization(get(userPath(request.auth.uid)).data, organizationId)
+        && get(organizationPath(organizationId)).data.ownerId == request.auth.uid;
+    }
+
+    function hasValidInvitationDates(invitation) {
+      // Clients supply both timestamps so the interval can be checked exactly.
+      let clockTolerance = duration.value(5, 'm');
+      return invitation.createdAt is timestamp
+        && invitation.expiresAt is timestamp
+        && invitation.createdAt >= request.time - clockTolerance
+        && invitation.createdAt <= request.time + clockTolerance
+        && invitation.expiresAt == invitation.createdAt + duration.value(7, 'd');
+    }
+
+    function isNewInvitation(invitation) {
+      let fields = [
+        'organizationId', 'email', 'role', 'status', 'createdBy',
+        'createdAt', 'expiresAt', 'acceptedAt', 'acceptedBy'
+      ];
+      return invitation.keys().hasAll(fields)
+        && invitation.keys().hasOnly(fields)
+        && invitation.createdBy == request.auth.uid
+        && invitation.email is string
+        && invitation.email.size() <= 254
+        && invitation.email.matches('[^@[:space:]]+@[^@[:space:]]+[.][^@[:space:]]+')
+        && invitation.role == 'DRIVER'
+        && invitation.status == 'PENDING'
+        && invitation.acceptedAt == null
+        && invitation.acceptedBy == null
+        && hasValidInvitationDates(invitation);
+    }
+
+    function hasPreviewFields(preview) {
+      let fields = ['organizationName', 'status', 'expiresAt'];
+      return preview.keys().hasAll(fields)
+        && preview.keys().hasOnly(fields)
+        && preview.organizationName is string
+        && preview.expiresAt is timestamp;
+    }
+
+    function matchesInvitationSummary(invitation, preview) {
+      return invitation.status == preview.status && invitation.expiresAt == preview.expiresAt;
+    }
+
+    function isRevocation(before, after) {
+      return before.status == 'PENDING'
+        && after.status == 'REVOKED'
+        && after.diff(before).affectedKeys().hasOnly(['status']);
+    }
+
+    function createsMatchingPreview(code, invitation) {
+      return !exists(invitationPreviewPath(code))
+        && matchesInvitationSummary(invitation, getAfter(invitationPreviewPath(code)).data);
+    }
+
+    function createsPreviewWithInvitation(code, preview) {
+      let invitation = getAfter(invitationPath(code)).data;
+      return !exists(invitationPath(code))
+        && ownsInvitationOrganization(invitation.organizationId)
+        && preview.status == 'PENDING'
+        && preview.organizationName == get(organizationPath(invitation.organizationId)).data.name
+        && matchesInvitationSummary(invitation, preview);
+    }
+
+    function revokesMatchingPreview(code) {
+      return matchesInvitationSummary(resource.data, get(invitationPreviewPath(code)).data)
+        && matchesInvitationSummary(request.resource.data, getAfter(invitationPreviewPath(code)).data);
+    }
+
+    function revokesPreviewWithInvitation(code) {
+      let invitationBefore = get(invitationPath(code)).data;
+      let invitationAfter = getAfter(invitationPath(code)).data;
+      return ownsInvitationOrganization(invitationBefore.organizationId)
+        && matchesInvitationSummary(invitationBefore, resource.data)
+        && matchesInvitationSummary(invitationAfter, request.resource.data);
+    }
+
+    function isDriverInOrganization(organizationId) {
+      return request.auth != null && request.auth.token.email_verified == true
+        && hasDriverMembership(get(userPath(request.auth.uid)).data, organizationId);
+    }
+
+    function hasDriverMembership(profile, organizationId) {
+      return profile.role == 'DRIVER' && profile.organizationId == organizationId;
+    }
+
+    function isInvitee(invitation) {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && invitation.email == request.auth.token.email;
+    }
+
+    function canAcceptInvitation(invitation) {
+      return isInvitee(invitation)
+        && invitation.status == 'PENDING'
+        && invitation.role == 'DRIVER'
+        && invitation.expiresAt > request.time
+        && invitation.organizationId is string
+        && invitation.organizationId.matches('[^/]+')
+        && exists(organizationPath(invitation.organizationId));
+    }
+
+    function isAcceptedNow(invitation, uid) {
+      return invitation.status == 'ACCEPTED'
+        && invitation.acceptedAt == request.time
+        && invitation.acceptedBy == uid;
+    }
+
+    function matchesNewDriver(code, organizationId) {
+      let uid = request.auth.uid;
+      let profile = getAfter(userPath(uid)).data;
+      return !exists(userPath(uid))
+        && hasDriverMembership(profile, organizationId)
+        && profile.invitationCode == code;
+    }
+
+    function joinsInvitation(code, uid, organizationId) {
+      let invitation = get(invitationPath(code)).data;
+      let accepted = getAfter(invitationPath(code)).data;
+      return canAcceptInvitation(invitation)
+        && invitation.organizationId == organizationId
+        && isAcceptedNow(accepted, uid)
+        && matchesInvitationSummary(accepted, getAfter(invitationPreviewPath(code)).data);
+    }
+
+    function isNewDriverProfile(uid, profile) {
+      let fields = [
+        'fullName', 'email', 'role', 'organizationId', 'invitationCode',
+        'createdAt', 'termsAcceptedAt', 'privacyAcknowledgedAt'
+      ];
+      return profile.keys().hasAll(fields)
+        && profile.keys().hasOnly(fields)
+        && profile.role == 'DRIVER'
+        && profile.fullName is string
+        && profile.fullName == profile.fullName.trim()
+        && profile.fullName.matches('(?s).{1,100}')
+        && profile.email is string
+        && profile.email == request.auth.token.email
+        && profile.invitationCode is string
+        && isInvitationCode(profile.invitationCode)
+        && profile.createdAt == request.time
+        && profile.termsAcceptedAt == request.time
+        && profile.privacyAcknowledgedAt == request.time
+        && joinsInvitation(profile.invitationCode, uid, profile.organizationId);
+    }
+
+    function acceptsInvitation(code) {
+      let accepted = request.resource.data;
+      return canAcceptInvitation(resource.data)
+        && isAcceptedNow(accepted, request.auth.uid)
+        && accepted.diff(resource.data).affectedKeys().hasOnly(['status', 'acceptedAt', 'acceptedBy'])
+        && matchesNewDriver(code, resource.data.organizationId)
+        && matchesInvitationSummary(resource.data, get(invitationPreviewPath(code)).data)
+        && matchesInvitationSummary(accepted, getAfter(invitationPreviewPath(code)).data);
+    }
+
+    function acceptsPreviewWithInvitation(code) {
+      let invitation = get(invitationPath(code)).data;
+      let accepted = getAfter(invitationPath(code)).data;
+      return canAcceptInvitation(invitation)
+        && isAcceptedNow(accepted, request.auth.uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && matchesInvitationSummary(invitation, resource.data)
+        && matchesInvitationSummary(accepted, request.resource.data)
+        && matchesNewDriver(code, invitation.organizationId);
+    }
+
+    match /invitations/{code} {
+      allow get: if isInvitee(resource.data) || ownsInvitationOrganization(resource.data.organizationId);
+      allow create: if request.auth != null
+        && isInvitationCode(code)
+        && isNewInvitation(request.resource.data)
+        && ownsInvitationOrganization(request.resource.data.organizationId)
+        && createsMatchingPreview(code, request.resource.data);
+      allow update: if isRevocation(resource.data, request.resource.data)
+        && ownsInvitationOrganization(resource.data.organizationId)
+        && revokesMatchingPreview(code);
+      allow update: if acceptsInvitation(code);
+      allow list, delete: if false;
+    }
+
+    match /invitationPreviews/{code} {
+      allow get: if hasPreviewFields(resource.data)
+        && resource.data.status == 'PENDING'
+        && resource.data.expiresAt > request.time;
+      allow create: if request.auth != null
+        && isInvitationCode(code)
+        && hasPreviewFields(request.resource.data)
+        && createsPreviewWithInvitation(code, request.resource.data);
+      allow update: if request.auth != null
+        && isRevocation(resource.data, request.resource.data)
+        && revokesPreviewWithInvitation(code);
+      allow update: if request.auth != null && acceptsPreviewWithInvitation(code);
+      allow list, delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

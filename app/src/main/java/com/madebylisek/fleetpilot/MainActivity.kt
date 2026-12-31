@@ -1,26 +1,39 @@
 package com.madebylisek.fleetpilot
 
+import android.graphics.Color
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.layout.Box
+import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
-import com.madebylisek.fleetpilot.core.components.BrandLogo
-import com.madebylisek.fleetpilot.core.components.BrandLogoVariant
+import com.madebylisek.fleetpilot.core.navigation.AppNavigation
 import com.madebylisek.fleetpilot.core.theme.FleetPilotTheme
+import com.madebylisek.fleetpilot.feature.auth.SessionState
+import com.madebylisek.fleetpilot.feature.auth.SessionViewModel
 
 class MainActivity : ComponentActivity() {
 
+    private val sessionViewModel: SessionViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        installSplashScreen()
+        val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        val session = sessionViewModel
+        val splashDeadline = SystemClock.elapsedRealtime() + 350
+        splash.setKeepOnScreenCondition {
+            session.state.value == SessionState.Checking && SystemClock.elapsedRealtime() < splashDeadline
+        }
+
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+        )
 
         setContent {
             FleetPilotTheme {
@@ -28,16 +41,7 @@ class MainActivity : ComponentActivity() {
                     modifier = Modifier.fillMaxSize(),
                     color = FleetPilotTheme.colors.surface
                 ) {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        BrandLogo(
-                            variant = BrandLogoVariant.VERTICAL,
-                            symbolSize = 96.dp,
-                            spacing = 16.dp
-                        )
-                    }
+                    AppNavigation(session)
                 }
             }
         }
