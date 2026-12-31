@@ -95,6 +95,164 @@ service cloud.firestore {
       allow list, update, delete: if false;
     }
 
+    function vehiclePath(organizationId, vehicleId) {
+      return /databases/$(database)/documents/organizations/$(organizationId)/vehicles/$(vehicleId);
+    }
+
+    function initialMileagePath(organizationId, vehicleId) {
+      return /databases/$(database)/documents/organizations/$(organizationId)/vehicles/$(vehicleId)/mileageRecords/initial;
+    }
+
+    function validVehicleText(value, maxLength) {
+      return value is string && value.size() > 0 && value.size() <= maxLength
+        && value == value.trim();
+    }
+
+    function optionalVehicleText(value, maxLength) {
+      return value == null || validVehicleText(value, maxLength);
+    }
+
+    function vehicleInt(value, min, max) {
+      return value is int && value >= min && value <= max;
+    }
+
+    function optionalVehicleInt(value, min, max) {
+      return value == null || vehicleInt(value, min, max);
+    }
+
+    function validCalendarDay(year, month, day) {
+      let leap = year % 4 == 0 && (year % 100 != 0 || year % 400 == 0);
+      return year > 0 && day <= (month == 2 ? (leap ? 29 : 28)
+        : (month in [4, 6, 9, 11] ? 30 : 31));
+    }
+
+    function validCalendarDate(value) {
+      return value is string && value.matches('[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])')
+        && validCalendarDateParts(value.split('-'));
+    }
+
+    function validCalendarDateParts(parts) {
+      return validCalendarDay(int(parts[0]), int(parts[1]), int(parts[2]));
+    }
+
+    function optionalCalendarDate(value) {
+      return value == null || validCalendarDate(value);
+    }
+
+    function validVehicleIdentification(vehicle) {
+      let vin = vehicle.get('vin', null);
+      return validVehicleText(vehicle.brand, 80)
+        && validVehicleText(vehicle.model, 80)
+        && vehicle.registrationNumber is string
+        && vehicle.registrationNumber.matches('[A-Z0-9]([A-Z0-9 -]{0,13}[A-Z0-9])?')
+        && vehicleInt(vehicle.productionYear, 1886, request.time.year() + 1)
+        && optionalVehicleText(vehicle.get('customName', null), 100)
+        && (vin == null || (vin is string && vin.matches('[A-HJ-NPR-Z0-9]{17}')));
+    }
+
+    function validVehicleTechnicalData(vehicle) {
+      return vehicle.vehicleType in ['PASSENGER_CAR', 'VAN', 'TRUCK', 'MOTORCYCLE', 'OTHER']
+        && vehicle.fuelType in ['PETROL', 'DIESEL', 'LPG', 'CNG', 'HYBRID', 'ELECTRIC', 'HYDROGEN', 'OTHER']
+        && vehicle.get('transmission', null) in [null, 'MANUAL', 'AUTOMATIC', 'SEMI_AUTOMATIC']
+        && optionalVehicleInt(vehicle.get('engineCapacityCc', null), 1, 100000)
+        && optionalVehicleInt(vehicle.get('enginePowerHp', null), 1, 10000)
+        && optionalVehicleInt(vehicle.get('tankCapacityLiters', null), 1, 10000);
+    }
+
+    function validVehicleInformation(vehicle) {
+      return optionalCalendarDate(vehicle.get('ocExpiresOn', null))
+        && optionalCalendarDate(vehicle.get('acExpiresOn', null))
+        && optionalCalendarDate(vehicle.get('inspectionExpiresOn', null))
+        && optionalCalendarDate(vehicle.get('purchaseDate', null))
+        && optionalVehicleInt(vehicle.get('serviceIntervalKm', null), 1, 9999999)
+        && optionalVehicleInt(vehicle.get('serviceIntervalMonths', null), 1, 1200)
+        && optionalVehicleInt(vehicle.get('purchasePriceGrosz', null), 0, 999999999999)
+        && optionalVehicleText(vehicle.get('notes', null), 2000)
+        && optionalVehicleText(vehicle.get('photoPath', null), 1024);
+    }
+
+    function validVehicle(vehicle) {
+      let required = [
+        'brand', 'model', 'registrationNumber', 'productionYear', 'vehicleType', 'fuelType',
+        'status', 'currentMileageKm', 'lastMileageAt', 'createdAt', 'updatedAt', 'createdBy'
+      ];
+      return vehicle.keys().hasAll(required)
+        && vehicle.keys().hasOnly(required.concat([
+          'customName', 'vin', 'engineCapacityCc', 'enginePowerHp', 'transmission',
+          'tankCapacityLiters', 'ocExpiresOn', 'acExpiresOn', 'inspectionExpiresOn',
+          'serviceIntervalKm', 'serviceIntervalMonths', 'purchaseDate', 'purchasePriceGrosz',
+          'notes', 'photoPath', 'archivedAt'
+        ]))
+        && validVehicleIdentification(vehicle)
+        && validVehicleTechnicalData(vehicle)
+        && validVehicleInformation(vehicle)
+        && vehicle.status in ['AVAILABLE', 'IN_SERVICE', 'UNAVAILABLE']
+        && vehicleInt(vehicle.currentMileageKm, 0, 9999999)
+        && vehicle.lastMileageAt is timestamp
+        && vehicle.createdAt is timestamp
+        && vehicle.updatedAt is timestamp
+        && validVehicleText(vehicle.createdBy, 128)
+        && vehicle.get('archivedAt', null) == null;
+    }
+
+    function matchingInitialMileage(reading, vehicle) {
+      let fields = ['mileageKm', 'readingDate', 'createdBy', 'createdAt'];
+      return reading.keys().hasAll(fields) && reading.keys().hasOnly(fields)
+        && vehicleInt(reading.mileageKm, 0, 9999999)
+        && reading.mileageKm == vehicle.currentMileageKm
+        && reading.createdBy == vehicle.createdBy
+        && reading.createdBy == request.auth.uid
+        && reading.createdAt == request.time
+        && validCalendarDate(reading.readingDate)
+        && matchesMileageTimestamp(reading.readingDate.split('-'), vehicle.lastMileageAt);
+    }
+
+    function matchesMileageTimestamp(parts, mileageAt) {
+      return mileageAt == timestamp.date(int(parts[0]), int(parts[1]), int(parts[2]))
+        && mileageAt < request.time.date() + duration.value(2, 'd');
+    }
+
+    function createsVehicleWithMileage(organizationId, vehicleId) {
+      let reading = initialMileagePath(organizationId, vehicleId);
+      let vehicle = request.resource.data;
+      return validVehicle(vehicle)
+        && vehicle.createdBy == request.auth.uid
+        && vehicle.createdAt == request.time
+        && vehicle.updatedAt == request.time
+        && !exists(reading)
+        && matchingInitialMileage(getAfter(reading).data, vehicle);
+    }
+
+    function editsVehicleData() {
+      let vehicle = request.resource.data;
+      return validVehicle(vehicle)
+        && vehicle.updatedAt == request.time
+        && vehicle.diff(resource.data).affectedKeys().hasOnly([
+          'brand', 'model', 'registrationNumber', 'productionYear', 'vehicleType', 'fuelType',
+          'customName', 'vin', 'engineCapacityCc', 'enginePowerHp', 'transmission',
+          'tankCapacityLiters', 'updatedAt'
+        ]);
+    }
+
+    match /organizations/{organizationId}/vehicles/{vehicleId} {
+      allow get, list: if ownsOrganization(organizationId);
+      allow create: if ownsOrganization(organizationId)
+        && createsVehicleWithMileage(organizationId, vehicleId);
+      allow update: if ownsOrganization(organizationId) && editsVehicleData();
+      allow delete: if false;
+
+      match /mileageRecords/{readingId} {
+        allow get, list: if ownsOrganization(organizationId);
+        allow create: if ownsOrganization(organizationId)
+          && readingId == 'initial'
+          && !exists(vehiclePath(organizationId, vehicleId))
+          && matchingInitialMileage(
+            request.resource.data, getAfter(vehiclePath(organizationId, vehicleId)).data
+          );
+        allow update, delete: if false;
+      }
+    }
+
     function invitationPath(code) {
       return /databases/$(database)/documents/invitations/$(code);
     }
@@ -111,7 +269,7 @@ service cloud.firestore {
       return profile.role == 'OWNER' && profile.organizationId == organizationId;
     }
 
-    function ownsInvitationOrganization(organizationId) {
+    function ownsOrganization(organizationId) {
       return request.auth != null
         && request.auth.token.email_verified == true
         && organizationId is string
@@ -174,7 +332,7 @@ service cloud.firestore {
     function createsPreviewWithInvitation(code, preview) {
       let invitation = getAfter(invitationPath(code)).data;
       return !exists(invitationPath(code))
-        && ownsInvitationOrganization(invitation.organizationId)
+        && ownsOrganization(invitation.organizationId)
         && preview.status == 'PENDING'
         && preview.organizationName == get(organizationPath(invitation.organizationId)).data.name
         && matchesInvitationSummary(invitation, preview);
@@ -188,7 +346,7 @@ service cloud.firestore {
     function revokesPreviewWithInvitation(code) {
       let invitationBefore = get(invitationPath(code)).data;
       let invitationAfter = getAfter(invitationPath(code)).data;
-      return ownsInvitationOrganization(invitationBefore.organizationId)
+      return ownsOrganization(invitationBefore.organizationId)
         && matchesInvitationSummary(invitationBefore, resource.data)
         && matchesInvitationSummary(invitationAfter, request.resource.data);
     }
@@ -285,14 +443,14 @@ service cloud.firestore {
     }
 
     match /invitations/{code} {
-      allow get: if isInvitee(resource.data) || ownsInvitationOrganization(resource.data.organizationId);
+      allow get: if isInvitee(resource.data) || ownsOrganization(resource.data.organizationId);
       allow create: if request.auth != null
         && isInvitationCode(code)
         && isNewInvitation(request.resource.data)
-        && ownsInvitationOrganization(request.resource.data.organizationId)
+        && ownsOrganization(request.resource.data.organizationId)
         && createsMatchingPreview(code, request.resource.data);
       allow update: if isRevocation(resource.data, request.resource.data)
-        && ownsInvitationOrganization(resource.data.organizationId)
+        && ownsOrganization(resource.data.organizationId)
         && revokesMatchingPreview(code);
       allow update: if acceptsInvitation(code);
       allow list, delete: if false;

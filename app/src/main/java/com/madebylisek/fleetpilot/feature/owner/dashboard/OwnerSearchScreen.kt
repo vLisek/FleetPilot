@@ -10,12 +10,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -23,6 +23,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,67 +38,91 @@ import com.madebylisek.fleetpilot.R
 import com.madebylisek.fleetpilot.core.components.FleetPilotInfoCard
 import com.madebylisek.fleetpilot.core.components.OwnerRoundButton
 import com.madebylisek.fleetpilot.core.theme.FleetPilotTheme
+import com.madebylisek.fleetpilot.data.model.Vehicle
+import com.madebylisek.fleetpilot.feature.owner.fleet.FleetLoadFeedback
+import com.madebylisek.fleetpilot.feature.owner.fleet.FleetUiState
+import com.madebylisek.fleetpilot.feature.owner.fleet.VehicleItem
 
 @Composable
 fun OwnerSearchScreen(
     state: OwnerDashboardUiState,
     onQueryChange: (String) -> Unit,
     onCategoryChange: (OwnerSearchCategory) -> Unit,
+    fleet: FleetUiState,
+    onRetryFleet: () -> Unit,
+    onOpenVehicle: (String) -> Unit,
     onBack: () -> Unit
 ) {
     val colors = FleetPilotTheme.colors
-    Column(
-        modifier = Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(20.dp),
+    val vehicles = remember(fleet.vehicles, state.query) { fleet.search(state.query) }
+    LazyColumn(
+        modifier = Modifier.fillMaxSize().imePadding().padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            OwnerRoundButton(R.drawable.ic_arrow_back, "Wróć", colors.surfaceContainer, colors.onSurface, onBack)
-            Text("Szukaj w organizacji", style = MaterialTheme.typography.titleLarge, color = colors.onSurface)
+        item {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OwnerRoundButton(R.drawable.ic_arrow_back, "Wróć", colors.surfaceContainer, colors.onSurface, onBack)
+                Text("Szukaj w organizacji", style = MaterialTheme.typography.titleLarge, color = colors.onSurface)
+            }
         }
-        OutlinedTextField(
-            value = state.query,
-            onValueChange = onQueryChange,
-            modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Szukaj w organizacji" },
-            placeholder = { Text("Wpisz nazwę lub numer rejestracyjny") },
-            leadingIcon = { Icon(painterResource(R.drawable.ic_search), null, tint = colors.onSurfaceVariant) },
-            trailingIcon = {
-                if (state.query.isNotEmpty()) {
-                    TextButton(onClick = { onQueryChange("") }) {
-                        Text("Wyczyść", color = colors.primary, style = MaterialTheme.typography.labelMedium)
+        item {
+            OutlinedTextField(
+                value = state.query,
+                onValueChange = onQueryChange,
+                modifier = Modifier.fillMaxWidth().semantics { contentDescription = "Szukaj w organizacji" },
+                placeholder = { Text("Wpisz nazwę lub numer rejestracyjny") },
+                leadingIcon = { Icon(painterResource(R.drawable.ic_search), null, tint = colors.onSurfaceVariant) },
+                trailingIcon = {
+                    if (state.query.isNotEmpty()) {
+                        TextButton(onClick = { onQueryChange("") }) {
+                            Text("Wyczyść", color = colors.primary, style = MaterialTheme.typography.labelMedium)
+                        }
                     }
-                }
-            },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-            shape = RoundedCornerShape(16.dp),
-            colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = colors.surfaceContainer,
-                unfocusedContainerColor = colors.surfaceContainer,
-                focusedBorderColor = colors.primary,
-                unfocusedBorderColor = colors.outlineVariant,
-                cursorColor = colors.primary
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = colors.surfaceContainer,
+                    unfocusedContainerColor = colors.surfaceContainer,
+                    focusedBorderColor = colors.primary,
+                    unfocusedBorderColor = colors.outlineVariant,
+                    cursorColor = colors.primary
+                )
             )
-        )
-        SearchCategories(state.searchCategory, onCategoryChange)
+        }
+        item { SearchCategories(state.searchCategory, onCategoryChange) }
         if (state.query.isBlank()) {
-            FleetPilotInfoCard(
-                title = "Zacznij od wpisania frazy",
-                description = "Możesz szukać według nazwy pojazdu, numeru rejestracyjnego, nazwiska kierowcy lub terminu."
-            )
+            item {
+                FleetPilotInfoCard(
+                    title = "Zacznij od wpisania frazy",
+                    description = "Możesz szukać według marki, modelu, nazwy pojazdu, numeru rejestracyjnego lub VIN."
+                )
+            }
         } else {
-            Text("Wyniki wyszukiwania", style = MaterialTheme.typography.titleLarge, color = colors.onSurface)
+            item { Text("Wyniki wyszukiwania", style = MaterialTheme.typography.titleLarge, color = colors.onSurface) }
             val categories = if (state.searchCategory == OwnerSearchCategory.ALL) {
                 OwnerSearchCategory.entries.filter { it != OwnerSearchCategory.ALL }
             } else {
                 listOf(state.searchCategory)
             }
             categories.forEach { category ->
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(category.label, style = MaterialTheme.typography.titleMedium, color = colors.onSurface)
-                    Text(
-                        "Wyszukiwanie w tej kategorii nie jest jeszcze dostępne.",
-                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant
-                    )
+                item { Text(category.label, style = MaterialTheme.typography.titleMedium, color = colors.onSurface) }
+                if (category == OwnerSearchCategory.VEHICLES) {
+                    when {
+                        fleet.loading || fleet.error -> item { Column { FleetLoadFeedback(fleet.loading, onRetryFleet) } }
+                        vehicles.isEmpty() -> item { Text("Brak pasujących pojazdów.", color = colors.onSurfaceVariant) }
+                        else -> items(vehicles, key = Vehicle::id) { vehicle ->
+                            VehicleItem(vehicle, false) { onOpenVehicle(vehicle.id) }
+                        }
+                    }
+                } else {
+                    item {
+                        Text(
+                            "Wyszukiwanie w tej kategorii nie jest jeszcze dostępne.",
+                            style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant
+                        )
+                    }
                 }
             }
         }

@@ -38,9 +38,11 @@ import com.madebylisek.fleetpilot.R
 import com.madebylisek.fleetpilot.core.components.FleetPilotInfoCard
 import com.madebylisek.fleetpilot.core.components.OwnerTab
 import com.madebylisek.fleetpilot.core.theme.FleetPilotTheme
+import com.madebylisek.fleetpilot.data.model.VehicleStatus
+import com.madebylisek.fleetpilot.feature.owner.fleet.FleetUiState
 
 @Composable
-fun OwnerDashboardScreen(onOpenTab: (OwnerTab) -> Unit) {
+fun OwnerDashboardScreen(fleet: FleetUiState, onOpenTab: (OwnerTab) -> Unit) {
     val colors = FleetPilotTheme.colors
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())
@@ -64,11 +66,25 @@ fun OwnerDashboardScreen(onOpenTab: (OwnerTab) -> Unit) {
                 }
                 Spacer(Modifier.height(8.dp))
                 Text("Pojazdy", style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
-                DashboardValue()
+                val ready = !fleet.loading && !fleet.error
+                val count = fleet.vehicles.size
+                val available = fleet.vehicles.count { it.status == VehicleStatus.AVAILABLE }
+                val inService = fleet.vehicles.count { it.status == VehicleStatus.IN_SERVICE }
+                DashboardValue(if (ready) count.toString() else "—")
                 Spacer(Modifier.weight(1f))
-                DashboardSegments(segments = 12)
+                DashboardSegments(segments = 12) { segment ->
+                    when {
+                        !ready || count == 0 -> colors.outlineVariant
+                        (segment + 0.5f) * count / 12 < available -> colors.success
+                        (segment + 0.5f) * count / 12 < available + inService -> colors.warning
+                        else -> colors.error
+                    }
+                }
                 Spacer(Modifier.height(6.dp))
-                Text("Dostępne · —", style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
+                Text(
+                    if (ready) "Dostępne · $available" else "Dostępne · —",
+                    style = MaterialTheme.typography.bodyMedium, color = colors.onSurface
+                )
             }
             DashboardCard(
                 onClick = { onOpenTab(OwnerTab.FAULTS) },
@@ -169,22 +185,22 @@ private fun DashboardCard(
 }
 
 @Composable
-private fun DashboardValue() {
+private fun DashboardValue(value: String = "—") {
     Text(
-        "—",
+        value,
         style = MaterialTheme.typography.displayMedium,
         color = FleetPilotTheme.colors.onSurface
     )
 }
 
 @Composable
-private fun DashboardSegments(segments: Int) {
+private fun DashboardSegments(segments: Int, segmentColor: ((Int) -> Color)? = null) {
     val colors = FleetPilotTheme.colors
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         repeat(segments) {
             Box(
                 Modifier.weight(1f).height(7.dp)
-                    .background(colors.outlineVariant, RoundedCornerShape(3.dp))
+                    .background(segmentColor?.invoke(it) ?: colors.outlineVariant, RoundedCornerShape(3.dp))
             )
         }
     }

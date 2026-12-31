@@ -31,15 +31,27 @@ import com.madebylisek.fleetpilot.feature.owner.dashboard.OwnerDashboardViewMode
 import com.madebylisek.fleetpilot.feature.owner.dashboard.OwnerQuickAction
 import com.madebylisek.fleetpilot.feature.owner.dashboard.OwnerQuickActionsSheet
 import com.madebylisek.fleetpilot.feature.owner.dashboard.OwnerSearchScreen
+import com.madebylisek.fleetpilot.feature.owner.fleet.FleetRoute
+import com.madebylisek.fleetpilot.feature.owner.fleet.FleetSearchScreen
+import com.madebylisek.fleetpilot.feature.owner.fleet.FleetViewModel
+import com.madebylisek.fleetpilot.feature.owner.fleet.VehicleFormRoute
+import com.madebylisek.fleetpilot.feature.owner.fleet.VehicleScreen
 
+private const val FLEET_SEARCH = "owner/flota/szukaj"
+private const val ADD_VEHICLE = "owner/flota/dodaj"
+private const val VEHICLE = "owner/flota/pojazd"
 private const val SEARCH = "owner/szukaj"
 private const val NOTIFICATIONS = "owner/powiadomienia"
 private const val DRIVERS = "owner/kierowcy"
 
 @Composable
-fun OwnerNavigation(uid: String, organizationName: String, onSignOut: () -> Unit) {
+fun OwnerNavigation(uid: String, organizationId: String, organizationName: String, onSignOut: () -> Unit) {
     val model: OwnerDashboardViewModel = viewModel(key = "owner-dashboard-$uid")
     val state by model.uiState.collectAsStateWithLifecycle()
+    val fleetModel: FleetViewModel = viewModel(key = "fleet-$uid-$organizationId") {
+        FleetViewModel(organizationId)
+    }
+    val fleet by fleetModel.state.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val entry by navController.currentBackStackEntryAsState()
     val selectedRoute = entry?.destination?.route ?: OwnerTab.DASHBOARD.route
@@ -60,8 +72,16 @@ fun OwnerNavigation(uid: String, organizationName: String, onSignOut: () -> Unit
         }
     }
 
+    val onAddVehicle: () -> Unit = {
+        navController.navigate(ADD_VEHICLE) { launchSingleTop = true }
+    }
+    val onOpenVehicle: (String) -> Unit = { id ->
+        navController.navigate("$VEHICLE/$id") { launchSingleTop = true }
+    }
+    val onBack: () -> Unit = { navController.popBackStack() }
+
     OwnerAppShell(
-        showBars = selectedRoute != SEARCH,
+        showBars = selectedRoute !in setOf(SEARCH, FLEET_SEARCH, ADD_VEHICLE, "$VEHICLE/{id}", "$VEHICLE/{id}/edytuj"),
         selectedTab = selectedTab,
         fullName = state.fullName,
         organizationName = organizationName,
@@ -74,8 +94,34 @@ fun OwnerNavigation(uid: String, organizationName: String, onSignOut: () -> Unit
         onSignOut = onSignOut
     ) { modifier ->
         NavHost(navController, startDestination = OwnerTab.DASHBOARD.route, modifier = modifier) {
-            composable(OwnerTab.DASHBOARD.route) { OwnerDashboardScreen(onTabClick) }
-            OwnerTab.entries.filter { it != OwnerTab.DASHBOARD }.forEach { tab ->
+            composable(OwnerTab.DASHBOARD.route) { OwnerDashboardScreen(fleet, onTabClick) }
+            composable(OwnerTab.FLEET.route) {
+                FleetRoute(fleet, fleetModel, onAddVehicle, {
+                    navController.navigate(FLEET_SEARCH) { launchSingleTop = true }
+                }, onOpenVehicle)
+            }
+            composable(FLEET_SEARCH) {
+                FleetSearchScreen(fleet, fleetModel::reload, onBack, onOpenVehicle)
+            }
+            composable(ADD_VEHICLE) {
+                VehicleFormRoute(organizationId, uid, null, onBack) { id ->
+                    navController.navigate("$VEHICLE/$id") {
+                        popUpTo(ADD_VEHICLE) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            }
+            composable("$VEHICLE/{id}") { entry ->
+                val id = requireNotNull(entry.arguments?.getString("id"))
+                VehicleScreen(fleet, id, fleetModel::reload, onBack) {
+                    navController.navigate("$VEHICLE/$id/edytuj") { launchSingleTop = true }
+                }
+            }
+            composable("$VEHICLE/{id}/edytuj") { entry ->
+                val id = requireNotNull(entry.arguments?.getString("id"))
+                VehicleFormRoute(organizationId, uid, id, onBack) { onBack() }
+            }
+            OwnerTab.entries.filter { it != OwnerTab.DASHBOARD && it != OwnerTab.FLEET }.forEach { tab ->
                 composable(tab.route) { UnavailableOwnerModule(tab.label) }
             }
             composable(DRIVERS) { UnavailableOwnerModule("Kierowcy") }
@@ -85,7 +131,10 @@ fun OwnerNavigation(uid: String, organizationName: String, onSignOut: () -> Unit
                     state = state,
                     onQueryChange = model::onQueryChange,
                     onCategoryChange = model::onSearchCategoryChange,
-                    onBack = { navController.popBackStack() }
+                    fleet = fleet,
+                    onRetryFleet = fleetModel::reload,
+                    onOpenVehicle = onOpenVehicle,
+                    onBack = onBack
                 )
             }
         }
@@ -97,7 +146,8 @@ fun OwnerNavigation(uid: String, organizationName: String, onSignOut: () -> Unit
             onAction = { action ->
                 showQuickActions = false
                 when (action) {
-                    OwnerQuickAction.ADD_VEHICLE, OwnerQuickAction.LOG_MILEAGE -> onTabClick(OwnerTab.FLEET)
+                    OwnerQuickAction.ADD_VEHICLE -> onAddVehicle()
+                    OwnerQuickAction.LOG_MILEAGE -> onTabClick(OwnerTab.FLEET)
                     OwnerQuickAction.ADD_DRIVER -> navController.navigate(DRIVERS) { launchSingleTop = true }
                     OwnerQuickAction.REPORT_FAULT -> onTabClick(OwnerTab.FAULTS)
                     OwnerQuickAction.ADD_DEADLINE -> onTabClick(OwnerTab.DEADLINES)

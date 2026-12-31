@@ -181,7 +181,7 @@ fun AppNavigation(sessionViewModel: SessionViewModel) {
         composable(Routes.OWNER_DASHBOARD) {
             val workspace = currentSession as? SessionState.Workspace
             if (workspace?.role == UserRole.OWNER) {
-                OwnerNavigation(workspace.uid, workspace.organization.name, signOut)
+                OwnerNavigation(workspace.uid, workspace.organization.id, workspace.organization.name, signOut)
             }
         }
 
