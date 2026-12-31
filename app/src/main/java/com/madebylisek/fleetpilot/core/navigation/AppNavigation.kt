@@ -5,11 +5,13 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import com.madebylisek.fleetpilot.feature.auth.LoginRoute
+import com.madebylisek.fleetpilot.feature.auth.OwnerRegistrationRoute
 import com.madebylisek.fleetpilot.feature.auth.PasswordResetRoute
 
 private object Routes {
     const val LOGIN = "login"
     const val PASSWORD_RESET = "password_reset"
+    const val OWNER_REGISTRATION = "owner_registration"
 }
 
 @Composable
@@ -28,7 +30,11 @@ fun AppNavigation() {
                         launchSingleTop = true
                     }
                 },
-                onCreateAccountClick = {},
+                onCreateAccountClick = {
+                    navController.navigate(Routes.OWNER_REGISTRATION) {
+                        launchSingleTop = true
+                    }
+                },
                 onInvitationClick = {}
             )
         }
@@ -39,6 +45,10 @@ fun AppNavigation() {
                     navController.popBackStack()
                 }
             )
+        }
+
+        composable(Routes.OWNER_REGISTRATION) {
+            OwnerRegistrationRoute(onBackClick = { navController.popBackStack() })
         }
     }
 }

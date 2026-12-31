@@ -11,6 +11,11 @@ class AuthRepository(
     val currentUser: FirebaseUser?
         get() = auth.currentUser
 
+    suspend fun createAccount(email: String, password: String): FirebaseUser {
+        val result = auth.createUserWithEmailAndPassword(email, password).await()
+        return requireNotNull(result.user)
+    }
+
     suspend fun signIn(
         email: String,
         password: String
