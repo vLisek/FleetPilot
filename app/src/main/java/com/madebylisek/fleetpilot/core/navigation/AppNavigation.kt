@@ -14,6 +14,7 @@ import com.madebylisek.fleetpilot.feature.auth.EmailVerificationRoute
 import com.madebylisek.fleetpilot.feature.auth.EmailVerificationViewModel
 import com.madebylisek.fleetpilot.feature.auth.LoginRoute
 import com.madebylisek.fleetpilot.feature.auth.LoginViewModel
+import com.madebylisek.fleetpilot.feature.auth.OrganizationCreationRoute
 import com.madebylisek.fleetpilot.feature.auth.OwnerRegistrationRoute
 import com.madebylisek.fleetpilot.feature.auth.PasswordResetRoute
 
@@ -22,6 +23,7 @@ private object Routes {
     const val PASSWORD_RESET = "password_reset"
     const val OWNER_REGISTRATION = "owner_registration"
     const val EMAIL_VERIFICATION = "email_verification"
+    const val ORGANIZATION_CREATION = "organization_creation"
 }
 
 private const val UID = "uid"
@@ -90,8 +92,9 @@ fun AppNavigation() {
         ) { entry ->
             val loginEntry = remember(entry) { navController.getBackStackEntry(Routes.LOGIN) }
             val verificationViewModel: EmailVerificationViewModel = viewModel(viewModelStoreOwner = loginEntry)
+            val uid = requireNotNull(entry.arguments?.getString(UID))
             EmailVerificationRoute(
-                uid = requireNotNull(entry.arguments?.getString(UID)),
+                uid = uid,
                 takeAutomaticSend = {
                     val shouldSend = entry.arguments?.getBoolean(SEND_AUTOMATICALLY) == true &&
                         entry.savedStateHandle.get<Boolean>(AUTO_SEND_CONSUMED) != true
@@ -102,7 +105,24 @@ fun AppNavigation() {
                     ViewModelProvider(loginEntry)[LoginViewModel::class.java].resetAfterSignOut()
                     navController.popBackStack()
                 },
+                onContinue = {
+                    if (navController.currentBackStackEntry == entry) {
+                        navController.navigate("${Routes.ORGANIZATION_CREATION}/${Uri.encode(uid)}") {
+                            launchSingleTop = true
+                        }
+                    }
+                },
                 viewModel = verificationViewModel
+            )
+        }
+
+        composable(
+            route = "${Routes.ORGANIZATION_CREATION}/{$UID}",
+            arguments = listOf(navArgument(UID) { type = NavType.StringType })
+        ) { entry ->
+            OrganizationCreationRoute(
+                uid = requireNotNull(entry.arguments?.getString(UID)),
+                onBackClick = { navController.popBackStack() }
             )
         }
     }

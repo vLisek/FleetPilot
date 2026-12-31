@@ -11,6 +11,7 @@ fun EmailVerificationRoute(
     uid: String,
     takeAutomaticSend: () -> Boolean,
     onSignedOut: () -> Unit,
+    onContinue: () -> Unit,
     viewModel: EmailVerificationViewModel
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -28,6 +29,7 @@ fun EmailVerificationRoute(
         state = state,
         onCheck = viewModel::checkVerification,
         onResend = viewModel::resend,
+        onContinue = onContinue,
         onBackClick = returnToLogin
     )
 }

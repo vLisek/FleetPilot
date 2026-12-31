@@ -26,9 +26,71 @@ service cloud.firestore {
         && profile.privacyAcknowledgedAt == request.time;
     }
 
+    function isVerifiedSelf(uid) {
+      return isSelf(uid) && request.auth.token.email_verified == true;
+    }
+
+    function isUnassignedOwner(profile) {
+      return profile.role == 'OWNER' && profile.organizationId == null;
+    }
+
+    function userPath(uid) {
+      return /databases/$(database)/documents/users/$(uid);
+    }
+
+    function organizationPath(organizationId) {
+      return /databases/$(database)/documents/organizations/$(organizationId);
+    }
+
+    function hasValidNipChecksum(nip) {
+      let sum = int(nip[0]) * 6 + int(nip[1]) * 5 + int(nip[2]) * 7
+        + int(nip[3]) * 2 + int(nip[4]) * 3 + int(nip[5]) * 4
+        + int(nip[6]) * 5 + int(nip[7]) * 6 + int(nip[8]) * 7;
+      return sum % 11 == int(nip[9]);
+    }
+
+    function isValidNip(nip) {
+      return nip == null
+        || (nip is string && nip.matches('[0-9]{10}') && hasValidNipChecksum(nip));
+    }
+
+    function isNewOrganization(organization) {
+      let fields = ['name', 'nip', 'ownerId', 'createdAt'];
+      return organization.keys().hasAll(fields)
+        && organization.keys().hasOnly(fields)
+        && organization.name is string
+        && organization.name == organization.name.trim()
+        && organization.name.matches('(?s).{1,100}')
+        && isValidNip(organization.nip)
+        && organization.ownerId is string
+        && organization.ownerId == request.auth.uid
+        && organization.createdAt == request.time;
+    }
+
+    function assignsNewOrganization(uid) {
+      let organizationId = request.resource.data.organizationId;
+      return isUnassignedOwner(resource.data)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['organizationId'])
+        && organizationId is string
+        && organizationId.matches('[^/]+')
+        && !exists(organizationPath(organizationId))
+        && getAfter(organizationPath(organizationId)).data.ownerId == uid;
+    }
+
     match /users/{uid} {
       allow get: if isSelf(uid);
       allow create: if isSelf(uid) && isNewOwnerProfile(request.resource.data);
+      allow update: if isVerifiedSelf(uid) && assignsNewOrganization(uid);
+      allow list, delete: if false;
+    }
+
+    match /organizations/{organizationId} {
+      allow get: if isSelf(resource.data.ownerId);
+      allow create: if request.auth != null
+        && request.auth.token.email_verified == true
+        && isNewOrganization(request.resource.data)
+        && isUnassignedOwner(get(userPath(request.auth.uid)).data)
+        && getAfter(userPath(request.auth.uid)).data.organizationId == organizationId;
       allow list, update, delete: if false;
     }
 

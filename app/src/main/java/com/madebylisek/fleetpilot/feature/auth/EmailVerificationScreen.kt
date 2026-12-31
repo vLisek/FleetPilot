@@ -42,6 +42,7 @@ fun EmailVerificationScreen(
     state: EmailVerificationUiState,
     onCheck: () -> Unit,
     onResend: () -> Unit,
+    onContinue: () -> Unit,
     onBackClick: () -> Unit
 ) {
     val colors = FleetPilotTheme.colors
@@ -118,7 +119,15 @@ fun EmailVerificationScreen(
             )
         }
 
-        if (!state.isVerified && !state.sessionUnavailable) {
+        if (state.isVerified) {
+            Spacer(Modifier.height(20.dp))
+            FleetPilotButton(
+                text = "Przejdź do organizacji",
+                onClick = onContinue,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !busy
+            )
+        } else if (!state.sessionUnavailable) {
             val canRequest = !busy && state.email != null
             Spacer(Modifier.height(20.dp))
             FleetPilotButton(
