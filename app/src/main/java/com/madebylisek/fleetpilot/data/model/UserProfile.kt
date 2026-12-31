@@ -15,5 +15,6 @@ data class UserProfile(
     val organizationId: String?,
     val createdAt: Timestamp,
     val termsAcceptedAt: Timestamp,
-    val privacyAcknowledgedAt: Timestamp
+    val privacyAcknowledgedAt: Timestamp,
+    val invitationCode: String? = null
 )

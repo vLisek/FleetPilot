@@ -57,7 +57,8 @@ class UserRepository(
         organizationId = getString("organizationId"),
         createdAt = requireNotNull(getTimestamp("createdAt")),
         termsAcceptedAt = requireNotNull(getTimestamp("termsAcceptedAt")),
-        privacyAcknowledgedAt = requireNotNull(getTimestamp("privacyAcknowledgedAt"))
+        privacyAcknowledgedAt = requireNotNull(getTimestamp("privacyAcknowledgedAt")),
+        invitationCode = getString("invitationCode")
     )
 
     private fun DocumentSnapshot.readRole(): UserRole =

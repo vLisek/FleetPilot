@@ -10,6 +10,8 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import com.madebylisek.fleetpilot.feature.auth.DriverOnboardingRoute
+import com.madebylisek.fleetpilot.feature.auth.DriverOnboardingViewModel
 import com.madebylisek.fleetpilot.feature.auth.EmailVerificationRoute
 import com.madebylisek.fleetpilot.feature.auth.EmailVerificationViewModel
 import com.madebylisek.fleetpilot.feature.auth.LoginRoute
@@ -24,10 +26,12 @@ private object Routes {
     const val OWNER_REGISTRATION = "owner_registration"
     const val EMAIL_VERIFICATION = "email_verification"
     const val ORGANIZATION_CREATION = "organization_creation"
+    const val DRIVER_ONBOARDING = "driver_onboarding"
 }
 
 private const val UID = "uid"
 private const val SEND_AUTOMATICALLY = "sendAutomatically"
+private const val DRIVER = "driver"
 private const val AUTO_SEND_CONSUMED = "autoSendConsumed"
 
 @Composable
@@ -38,9 +42,19 @@ fun AppNavigation() {
         navController = navController,
         startDestination = Routes.LOGIN
     ) {
-        composable(Routes.LOGIN) {
+        composable(Routes.LOGIN) { entry ->
+            val driverViewModel: DriverOnboardingViewModel = viewModel(viewModelStoreOwner = entry)
+            val openDriver: () -> Unit = {
+                if (navController.currentBackStackEntry == entry) {
+                    navController.navigate(Routes.DRIVER_ONBOARDING) { launchSingleTop = true }
+                }
+            }
             LoginRoute(
-                onLoginSuccess = {},
+                onLoginSuccess = {
+                    if (navController.currentBackStackEntry == entry &&
+                        driverViewModel.consumeResumeAfterLogin()
+                    ) openDriver()
+                },
                 onForgotPasswordClick = {
                     navController.navigate(Routes.PASSWORD_RESET) {
                         launchSingleTop = true
@@ -51,7 +65,7 @@ fun AppNavigation() {
                         launchSingleTop = true
                     }
                 },
-                onInvitationClick = {}
+                onInvitationClick = openDriver
             )
         }
 
@@ -80,11 +94,40 @@ fun AppNavigation() {
             )
         }
 
+        composable(Routes.DRIVER_ONBOARDING) { entry ->
+            val loginEntry = remember(entry) { navController.getBackStackEntry(Routes.LOGIN) }
+            val driverViewModel: DriverOnboardingViewModel = viewModel(viewModelStoreOwner = loginEntry)
+            val verificationViewModel: EmailVerificationViewModel = viewModel(viewModelStoreOwner = loginEntry)
+            DriverOnboardingRoute(
+                viewModel = driverViewModel,
+                onVerifyEmail = { verification ->
+                    if (navController.currentBackStackEntry == entry) {
+                        val uid = Uri.encode(verification.uid)
+                        navController.navigate(
+                            "${Routes.EMAIL_VERIFICATION}/$uid?$SEND_AUTOMATICALLY=${verification.sendAutomatically}&$DRIVER=true"
+                        ) { launchSingleTop = true }
+                    }
+                },
+                onLogin = { resume, signOut ->
+                    if (navController.currentBackStackEntry == entry) {
+                        val signedOut = signOut && verificationViewModel.signOut()
+                        driverViewModel.prepareLogin(resume, signOut && !signedOut)
+                        ViewModelProvider(loginEntry)[LoginViewModel::class.java].resetAfterSignOut()
+                        navController.popBackStack()
+                    }
+                }
+            )
+        }
+
         composable(
-            route = "${Routes.EMAIL_VERIFICATION}/{$UID}?$SEND_AUTOMATICALLY={$SEND_AUTOMATICALLY}",
+            route = "${Routes.EMAIL_VERIFICATION}/{$UID}?$SEND_AUTOMATICALLY={$SEND_AUTOMATICALLY}&$DRIVER={$DRIVER}",
             arguments = listOf(
                 navArgument(UID) { type = NavType.StringType },
                 navArgument(SEND_AUTOMATICALLY) {
+                    type = NavType.BoolType
+                    defaultValue = false
+                },
+                navArgument(DRIVER) {
                     type = NavType.BoolType
                     defaultValue = false
                 }
@@ -93,8 +136,15 @@ fun AppNavigation() {
             val loginEntry = remember(entry) { navController.getBackStackEntry(Routes.LOGIN) }
             val verificationViewModel: EmailVerificationViewModel = viewModel(viewModelStoreOwner = loginEntry)
             val uid = requireNotNull(entry.arguments?.getString(UID))
+            val driverViewModel = if (entry.arguments?.getBoolean(DRIVER) == true) {
+                viewModel<DriverOnboardingViewModel>(viewModelStoreOwner = loginEntry)
+            } else {
+                null
+            }
             EmailVerificationRoute(
                 uid = uid,
+                continueLabel = if (driverViewModel == null) "Przejdź do organizacji"
+                else "Przejdź do akceptacji",
                 takeAutomaticSend = {
                     val shouldSend = entry.arguments?.getBoolean(SEND_AUTOMATICALLY) == true &&
                         entry.savedStateHandle.get<Boolean>(AUTO_SEND_CONSUMED) != true
@@ -103,12 +153,21 @@ fun AppNavigation() {
                 },
                 onSignedOut = {
                     ViewModelProvider(loginEntry)[LoginViewModel::class.java].resetAfterSignOut()
-                    navController.popBackStack()
+                    if (driverViewModel == null) {
+                        navController.popBackStack()
+                    } else {
+                        driverViewModel.prepareLogin(resume = true, signOut = false)
+                        navController.popBackStack(Routes.LOGIN, inclusive = false)
+                    }
                 },
                 onContinue = {
                     if (navController.currentBackStackEntry == entry) {
-                        navController.navigate("${Routes.ORGANIZATION_CREATION}/${Uri.encode(uid)}") {
-                            launchSingleTop = true
+                        if (driverViewModel == null) {
+                            navController.navigate("${Routes.ORGANIZATION_CREATION}/${Uri.encode(uid)}") {
+                                launchSingleTop = true
+                            }
+                        } else if (driverViewModel.openAcceptance(uid)) {
+                            navController.popBackStack()
                         }
                     }
                 },

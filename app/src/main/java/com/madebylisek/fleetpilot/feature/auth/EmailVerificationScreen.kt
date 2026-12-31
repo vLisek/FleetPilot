@@ -42,6 +42,7 @@ fun EmailVerificationScreen(
     state: EmailVerificationUiState,
     onCheck: () -> Unit,
     onResend: () -> Unit,
+    continueLabel: String,
     onContinue: () -> Unit,
     onBackClick: () -> Unit
 ) {
@@ -122,7 +123,7 @@ fun EmailVerificationScreen(
         if (state.isVerified) {
             Spacer(Modifier.height(20.dp))
             FleetPilotButton(
-                text = "Przejdź do organizacji",
+                text = continueLabel,
                 onClick = onContinue,
                 modifier = Modifier.fillMaxWidth(),
                 enabled = !busy

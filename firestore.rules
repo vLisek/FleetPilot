@@ -79,13 +79,14 @@ service cloud.firestore {
 
     match /users/{uid} {
       allow get: if isSelf(uid);
-      allow create: if isSelf(uid) && isNewOwnerProfile(request.resource.data);
+      allow create: if isSelf(uid) && (isNewOwnerProfile(request.resource.data)
+        || (isVerifiedSelf(uid) && isNewDriverProfile(uid, request.resource.data)));
       allow update: if isVerifiedSelf(uid) && assignsNewOrganization(uid);
       allow list, delete: if false;
     }
 
     match /organizations/{organizationId} {
-      allow get: if isSelf(resource.data.ownerId);
+      allow get: if isSelf(resource.data.ownerId) || isDriverInOrganization(organizationId);
       allow create: if request.auth != null
         && request.auth.token.email_verified == true
         && isNewOrganization(request.resource.data)
@@ -192,16 +193,108 @@ service cloud.firestore {
         && matchesInvitationSummary(invitationAfter, request.resource.data);
     }
 
+    function isDriverInOrganization(organizationId) {
+      return request.auth != null && request.auth.token.email_verified == true
+        && hasDriverMembership(get(userPath(request.auth.uid)).data, organizationId);
+    }
+
+    function hasDriverMembership(profile, organizationId) {
+      return profile.role == 'DRIVER' && profile.organizationId == organizationId;
+    }
+
+    function isInvitee(invitation) {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && invitation.email == request.auth.token.email;
+    }
+
+    function canAcceptInvitation(invitation) {
+      return isInvitee(invitation)
+        && invitation.status == 'PENDING'
+        && invitation.role == 'DRIVER'
+        && invitation.expiresAt > request.time
+        && invitation.organizationId is string
+        && invitation.organizationId.matches('[^/]+')
+        && exists(organizationPath(invitation.organizationId));
+    }
+
+    function isAcceptedNow(invitation, uid) {
+      return invitation.status == 'ACCEPTED'
+        && invitation.acceptedAt == request.time
+        && invitation.acceptedBy == uid;
+    }
+
+    function matchesNewDriver(code, organizationId) {
+      let uid = request.auth.uid;
+      let profile = getAfter(userPath(uid)).data;
+      return !exists(userPath(uid))
+        && hasDriverMembership(profile, organizationId)
+        && profile.invitationCode == code;
+    }
+
+    function joinsInvitation(code, uid, organizationId) {
+      let invitation = get(invitationPath(code)).data;
+      let accepted = getAfter(invitationPath(code)).data;
+      return canAcceptInvitation(invitation)
+        && invitation.organizationId == organizationId
+        && isAcceptedNow(accepted, uid)
+        && matchesInvitationSummary(accepted, getAfter(invitationPreviewPath(code)).data);
+    }
+
+    function isNewDriverProfile(uid, profile) {
+      let fields = [
+        'fullName', 'email', 'role', 'organizationId', 'invitationCode',
+        'createdAt', 'termsAcceptedAt', 'privacyAcknowledgedAt'
+      ];
+      return profile.keys().hasAll(fields)
+        && profile.keys().hasOnly(fields)
+        && profile.role == 'DRIVER'
+        && profile.fullName is string
+        && profile.fullName == profile.fullName.trim()
+        && profile.fullName.matches('(?s).{1,100}')
+        && profile.email is string
+        && profile.email == request.auth.token.email
+        && profile.invitationCode is string
+        && isInvitationCode(profile.invitationCode)
+        && profile.createdAt == request.time
+        && profile.termsAcceptedAt == request.time
+        && profile.privacyAcknowledgedAt == request.time
+        && joinsInvitation(profile.invitationCode, uid, profile.organizationId);
+    }
+
+    function acceptsInvitation(code) {
+      let accepted = request.resource.data;
+      return canAcceptInvitation(resource.data)
+        && isAcceptedNow(accepted, request.auth.uid)
+        && accepted.diff(resource.data).affectedKeys().hasOnly(['status', 'acceptedAt', 'acceptedBy'])
+        && matchesNewDriver(code, resource.data.organizationId)
+        && matchesInvitationSummary(resource.data, get(invitationPreviewPath(code)).data)
+        && matchesInvitationSummary(accepted, getAfter(invitationPreviewPath(code)).data);
+    }
+
+    function acceptsPreviewWithInvitation(code) {
+      let invitation = get(invitationPath(code)).data;
+      let accepted = getAfter(invitationPath(code)).data;
+      return canAcceptInvitation(invitation)
+        && isAcceptedNow(accepted, request.auth.uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && matchesInvitationSummary(invitation, resource.data)
+        && matchesInvitationSummary(accepted, request.resource.data)
+        && matchesNewDriver(code, invitation.organizationId);
+    }
+
     match /invitations/{code} {
-      allow get: if ownsInvitationOrganization(resource.data.organizationId);
+      allow get: if isInvitee(resource.data) || ownsInvitationOrganization(resource.data.organizationId);
       allow create: if request.auth != null
         && isInvitationCode(code)
         && isNewInvitation(request.resource.data)
         && ownsInvitationOrganization(request.resource.data.organizationId)
         && createsMatchingPreview(code, request.resource.data);
-      allow update: if ownsInvitationOrganization(resource.data.organizationId)
-        && isRevocation(resource.data, request.resource.data)
+      allow update: if isRevocation(resource.data, request.resource.data)
+        && ownsInvitationOrganization(resource.data.organizationId)
         && revokesMatchingPreview(code);
+      allow update: if acceptsInvitation(code);
       allow list, delete: if false;
     }
 
@@ -216,6 +309,7 @@ service cloud.firestore {
       allow update: if request.auth != null
         && isRevocation(resource.data, request.resource.data)
         && revokesPreviewWithInvitation(code);
+      allow update: if request.auth != null && acceptsPreviewWithInvitation(code);
       allow list, delete: if false;
     }
 

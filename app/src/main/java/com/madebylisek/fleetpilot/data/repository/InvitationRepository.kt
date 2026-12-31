@@ -3,6 +3,7 @@ package com.madebylisek.fleetpilot.data.repository
 import android.util.Patterns
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentSnapshot
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
 import com.madebylisek.fleetpilot.data.model.Invitation
@@ -12,6 +13,12 @@ import com.madebylisek.fleetpilot.data.model.UserRole
 import kotlinx.coroutines.tasks.await
 import java.security.SecureRandom
 import java.util.concurrent.TimeUnit
+
+enum class InvitationAcceptance {
+    ACCEPTED,
+    UNAVAILABLE,
+    PROFILE_EXISTS
+}
 
 class InvitationRepository(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
@@ -79,11 +86,16 @@ class InvitationRepository(
 
     suspend fun revokeInvitation(code: String) {
         requireValidCode(code)
+        val owner = checkNotNull(authRepository.currentUser)
+        check(owner.isEmailVerified)
+        val organization = checkNotNull(organizationRepository.getForOwner(owner.uid))
         val invitation = invitations.document(code)
         val preview = previews.document(code)
 
         firestore.runTransaction<Unit> { transaction ->
-            when (transaction.get(invitation).readStatus()) {
+            val document = transaction.get(invitation)
+            check(document.getString("organizationId") == organization.id)
+            when (document.readStatus()) {
                 InvitationStatus.PENDING -> {
                     transaction.update(invitation, "status", InvitationStatus.REVOKED.name)
                     transaction.update(preview, "status", InvitationStatus.REVOKED.name)
@@ -92,6 +104,68 @@ class InvitationRepository(
                 InvitationStatus.ACCEPTED -> throw IllegalStateException("Invitation has already been accepted.")
             }
             Unit
+        }.await()
+    }
+
+    suspend fun acceptInvitation(code: String, uid: String, fullName: String): InvitationAcceptance {
+        requireValidCode(code)
+        val name = fullName.trim()
+        require(name.codePointCount(0, name.length) in 1..100)
+        val user = checkNotNull(authRepository.currentUser)
+        check(user.uid == uid && user.isEmailVerified)
+        val email = checkNotNull(user.email)
+        val profile = firestore.collection("users").document(uid)
+        val invitation = invitations.document(code)
+        val preview = previews.document(code)
+
+        return firestore.runTransaction { transaction ->
+            val document = transaction.get(invitation)
+            if (!document.exists() || document.getString("email") != email ||
+                document.getString("role") != UserRole.DRIVER.name
+            ) {
+                return@runTransaction InvitationAcceptance.UNAVAILABLE
+            }
+            val status = document.readStatus()
+            val organizationId = requireNotNull(document.getString("organizationId"))
+            val existingProfile = transaction.get(profile)
+            if (existingProfile.exists()) {
+                val alreadyAccepted = status == InvitationStatus.ACCEPTED &&
+                    document.getString("acceptedBy") == uid &&
+                    existingProfile.getString("role") == UserRole.DRIVER.name &&
+                    existingProfile.getString("organizationId") == organizationId &&
+                    existingProfile.getString("invitationCode") == code
+                return@runTransaction if (alreadyAccepted) InvitationAcceptance.ACCEPTED
+                    else InvitationAcceptance.PROFILE_EXISTS
+            }
+            if (status != InvitationStatus.PENDING ||
+                requireNotNull(document.getTimestamp("expiresAt")) <= Timestamp.now()
+            ) {
+                return@runTransaction InvitationAcceptance.UNAVAILABLE
+            }
+
+            transaction.set(
+                profile,
+                mapOf(
+                    "fullName" to name,
+                    "email" to email,
+                    "role" to UserRole.DRIVER.name,
+                    "organizationId" to organizationId,
+                    "invitationCode" to code,
+                    "createdAt" to FieldValue.serverTimestamp(),
+                    "termsAcceptedAt" to FieldValue.serverTimestamp(),
+                    "privacyAcknowledgedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            transaction.update(
+                invitation,
+                mapOf(
+                    "status" to InvitationStatus.ACCEPTED.name,
+                    "acceptedAt" to FieldValue.serverTimestamp(),
+                    "acceptedBy" to uid
+                )
+            )
+            transaction.update(preview, "status", InvitationStatus.ACCEPTED.name)
+            InvitationAcceptance.ACCEPTED
         }.await()
     }
 
@@ -138,8 +212,11 @@ class InvitationRepository(
     private fun DocumentSnapshot.readStatus(): InvitationStatus =
         InvitationStatus.valueOf(requireNotNull(getString("status")))
 
-    private companion object {
-        val CODE_PATTERN = Regex("[0-9a-f]{32}")
-        val VALIDITY_SECONDS = TimeUnit.DAYS.toSeconds(7)
+    companion object {
+        fun normalizeCode(input: String): String? =
+            input.trim().lowercase().takeIf(CODE_PATTERN::matches)
+
+        private val CODE_PATTERN = Regex("[0-9a-f]{32}")
+        private val VALIDITY_SECONDS = TimeUnit.DAYS.toSeconds(7)
     }
 }

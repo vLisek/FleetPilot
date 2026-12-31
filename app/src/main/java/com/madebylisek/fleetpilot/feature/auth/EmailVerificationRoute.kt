@@ -9,6 +9,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 @Composable
 fun EmailVerificationRoute(
     uid: String,
+    continueLabel: String,
     takeAutomaticSend: () -> Boolean,
     onSignedOut: () -> Unit,
     onContinue: () -> Unit,
@@ -29,6 +30,7 @@ fun EmailVerificationRoute(
         state = state,
         onCheck = viewModel::checkVerification,
         onResend = viewModel::resend,
+        continueLabel = continueLabel,
         onContinue = onContinue,
         onBackClick = returnToLogin
     )
