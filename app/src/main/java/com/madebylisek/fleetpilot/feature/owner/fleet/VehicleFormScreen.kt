@@ -86,7 +86,7 @@ private val models = mapOf(
 private val dateFields = setOf(
     VehicleField.READING_DATE, VehicleField.OC, VehicleField.AC, VehicleField.INSPECTION, VehicleField.PURCHASE_DATE
 )
-private val displayDate = DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.forLanguageTag("pl-PL"))
+internal val displayDate = DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.forLanguageTag("pl-PL"))
 
 @Composable
 private fun VehicleFormScreen(
@@ -180,7 +180,13 @@ private fun VehicleFormScreen(
             selector = null
         }
         if (field in dateFields) {
-            VehicleDatePicker(field, state[field], { selector = null }, pick)
+            VehicleDatePicker(
+                value = state[field].takeIf(String::isNotEmpty)?.let(LocalDate::parse),
+                required = field.required,
+                maxDate = if (field == VehicleField.READING_DATE) LocalDate.now() else null,
+                onDismiss = { selector = null },
+                onPick = { pick(it?.toString().orEmpty()) }
+            )
         } else {
             VehicleOptionPicker(field, state, { selector = null }, pick)
         }
@@ -322,12 +328,16 @@ private const val MILLIS_PER_DAY = 86_400_000L
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun VehicleDatePicker(field: VehicleField, value: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+internal fun VehicleDatePicker(
+    value: LocalDate?,
+    required: Boolean,
+    onDismiss: () -> Unit,
+    onPick: (LocalDate?) -> Unit,
+    maxDate: LocalDate? = null
+) {
     val colors = FleetPilotTheme.colors
-    val today = LocalDate.now()
-    val maxDate = if (field == VehicleField.READING_DATE) today else null
     val picker = rememberDatePickerState(
-        initialSelectedDateMillis = value.takeIf(String::isNotEmpty)?.let { LocalDate.parse(it).toEpochDay() * MILLIS_PER_DAY },
+        initialSelectedDateMillis = value?.toEpochDay()?.times(MILLIS_PER_DAY),
         yearRange = 1..(maxDate?.year ?: 9999),
         selectableDates = remember(maxDate) {
             object : SelectableDates {
@@ -341,12 +351,12 @@ private fun VehicleDatePicker(field: VehicleField, value: String, onDismiss: () 
         colors = DatePickerDefaults.colors(containerColor = colors.surfaceContainer),
         confirmButton = {
             FleetPilotButton("Zastosuj", {
-                picker.selectedDateMillis?.let { onPick(LocalDate.ofEpochDay(Math.floorDiv(it, MILLIS_PER_DAY)).toString()) }
+                picker.selectedDateMillis?.let { onPick(LocalDate.ofEpochDay(Math.floorDiv(it, MILLIS_PER_DAY))) }
             }, enabled = picker.selectedDateMillis != null, variant = FleetPilotButtonVariant.TEXT)
         },
         dismissButton = {
-            if (!field.required && value.isNotEmpty()) {
-                FleetPilotButton("Wyczyść", { onPick("") }, variant = FleetPilotButtonVariant.TEXT)
+            if (!required && value != null) {
+                FleetPilotButton("Wyczyść", { onPick(null) }, variant = FleetPilotButtonVariant.TEXT)
             } else {
                 FleetPilotButton("Anuluj", onDismiss, variant = FleetPilotButtonVariant.TEXT)
             }

@@ -181,7 +181,8 @@ service cloud.firestore {
           'customName', 'vin', 'engineCapacityCc', 'enginePowerHp', 'transmission',
           'tankCapacityLiters', 'ocExpiresOn', 'acExpiresOn', 'inspectionExpiresOn',
           'serviceIntervalKm', 'serviceIntervalMonths', 'purchaseDate', 'purchasePriceGrosz',
-          'notes', 'photoPath', 'archivedAt'
+          'notes', 'photoPath', 'archivedAt', 'archivedOn', 'archiveReason', 'archiveNote',
+          'statusReason', 'statusNote', 'statusChangedAt', 'expectedAvailableOn'
         ]))
         && validVehicleIdentification(vehicle)
         && validVehicleTechnicalData(vehicle)
@@ -191,8 +192,7 @@ service cloud.firestore {
         && vehicle.lastMileageAt is timestamp
         && vehicle.createdAt is timestamp
         && vehicle.updatedAt is timestamp
-        && validVehicleText(vehicle.createdBy, 128)
-        && vehicle.get('archivedAt', null) == null;
+        && validVehicleText(vehicle.createdBy, 128);
     }
 
     function matchingInitialMileage(reading, vehicle) {
@@ -207,8 +207,12 @@ service cloud.firestore {
         && matchesMileageTimestamp(reading.readingDate.split('-'), vehicle.lastMileageAt);
     }
 
+    function calendarTimestamp(parts) {
+      return timestamp.date(int(parts[0]), int(parts[1]), int(parts[2]));
+    }
+
     function matchesMileageTimestamp(parts, mileageAt) {
-      return mileageAt == timestamp.date(int(parts[0]), int(parts[1]), int(parts[2]))
+      return mileageAt == calendarTimestamp(parts)
         && mileageAt < request.time.date() + duration.value(2, 'd');
     }
 
@@ -216,6 +220,11 @@ service cloud.firestore {
       let reading = initialMileagePath(organizationId, vehicleId);
       let vehicle = request.resource.data;
       return validVehicle(vehicle)
+        && vehicle.get('archivedAt', null) == null
+        && !vehicle.keys().hasAny([
+          'archivedOn', 'archiveReason', 'archiveNote',
+          'statusReason', 'statusNote', 'statusChangedAt', 'expectedAvailableOn'
+        ])
         && vehicle.createdBy == request.auth.uid
         && vehicle.createdAt == request.time
         && vehicle.updatedAt == request.time
@@ -225,20 +234,58 @@ service cloud.firestore {
 
     function editsVehicleData() {
       let vehicle = request.resource.data;
-      return validVehicle(vehicle)
-        && vehicle.updatedAt == request.time
+      return resource.data.get('archivedAt', null) == null
         && vehicle.diff(resource.data).affectedKeys().hasOnly([
           'brand', 'model', 'registrationNumber', 'productionYear', 'vehicleType', 'fuelType',
           'customName', 'vin', 'engineCapacityCc', 'enginePowerHp', 'transmission',
           'tankCapacityLiters', 'updatedAt'
-        ]);
+        ])
+        && validVehicle(vehicle);
+    }
+
+    function changesVehicleStatus() {
+      let vehicle = request.resource.data;
+      return resource.data.get('archivedAt', null) == null
+        && vehicle.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'statusReason', 'statusNote', 'statusChangedAt', 'expectedAvailableOn', 'updatedAt'
+        ])
+        && vehicle.status in ['AVAILABLE', 'IN_SERVICE', 'UNAVAILABLE']
+        && vehicle.status != resource.data.status
+        && validVehicleText(vehicle.statusReason, 200)
+        && optionalVehicleText(vehicle.get('statusNote', null), 2000)
+        && vehicle.statusChangedAt == request.time
+        && optionalCalendarDate(vehicle.get('expectedAvailableOn', null));
+    }
+
+    function archivesVehicle() {
+      let vehicle = request.resource.data;
+      return resource.data.get('archivedAt', null) == null
+        && vehicle.diff(resource.data).affectedKeys().hasOnly([
+          'archivedAt', 'archivedOn', 'archiveReason', 'archiveNote', 'updatedAt'
+        ])
+        && vehicle.archivedAt == request.time
+        && vehicle.archiveReason in ['SOLD', 'LEASE_ENDED', 'DECOMMISSIONED', 'OTHER']
+        && optionalVehicleText(vehicle.get('archiveNote', null), 2000)
+        && validCalendarDate(vehicle.archivedOn)
+        && calendarTimestamp(vehicle.archivedOn.split('-')) < request.time.date() + duration.value(2, 'd');
+    }
+
+    function restoresVehicle() {
+      let vehicle = request.resource.data;
+      return resource.data.get('archivedAt', null) is timestamp
+        && vehicle.diff(resource.data).affectedKeys().hasOnly([
+          'archivedAt', 'archivedOn', 'archiveReason', 'archiveNote', 'updatedAt'
+        ])
+        && !vehicle.keys().hasAny(['archivedAt', 'archivedOn', 'archiveReason', 'archiveNote']);
     }
 
     match /organizations/{organizationId}/vehicles/{vehicleId} {
       allow get, list: if ownsOrganization(organizationId);
       allow create: if ownsOrganization(organizationId)
         && createsVehicleWithMileage(organizationId, vehicleId);
-      allow update: if ownsOrganization(organizationId) && editsVehicleData();
+      allow update: if ownsOrganization(organizationId)
+        && request.resource.data.updatedAt == request.time
+        && (editsVehicleData() || changesVehicleStatus() || archivesVehicle() || restoresVehicle());
       allow delete: if false;
 
       match /mileageRecords/{readingId} {

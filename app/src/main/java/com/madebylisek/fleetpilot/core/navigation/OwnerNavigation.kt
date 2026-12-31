@@ -35,14 +35,27 @@ import com.madebylisek.fleetpilot.feature.owner.fleet.FleetRoute
 import com.madebylisek.fleetpilot.feature.owner.fleet.FleetSearchScreen
 import com.madebylisek.fleetpilot.feature.owner.fleet.FleetViewModel
 import com.madebylisek.fleetpilot.feature.owner.fleet.VehicleFormRoute
-import com.madebylisek.fleetpilot.feature.owner.fleet.VehicleScreen
+import com.madebylisek.fleetpilot.feature.owner.fleet.VehicleAction
+import com.madebylisek.fleetpilot.feature.owner.fleet.VehicleArchiveScreen
+import com.madebylisek.fleetpilot.feature.owner.fleet.VehicleDetailsScreen
+import com.madebylisek.fleetpilot.feature.owner.fleet.VehicleManagementRoute
 
 private const val FLEET_SEARCH = "owner/flota/szukaj"
 private const val ADD_VEHICLE = "owner/flota/dodaj"
 private const val VEHICLE = "owner/flota/pojazd"
+private const val ARCHIVE = "owner/flota/archiwum"
+private const val VEHICLE_DETAILS = "$VEHICLE/{id}"
+private const val VEHICLE_EDIT = "$VEHICLE_DETAILS/edytuj"
+private const val VEHICLE_STATUS = "$VEHICLE_DETAILS/status"
+private const val VEHICLE_ARCHIVE = "$VEHICLE_DETAILS/archiwizuj"
+private const val ARCHIVED_VEHICLE = "$ARCHIVE/{id}"
 private const val SEARCH = "owner/szukaj"
 private const val NOTIFICATIONS = "owner/powiadomienia"
 private const val DRIVERS = "owner/kierowcy"
+
+private val fullScreenRoutes = setOf(
+    SEARCH, FLEET_SEARCH, ADD_VEHICLE, VEHICLE_EDIT, VEHICLE_STATUS, VEHICLE_ARCHIVE, ARCHIVE, ARCHIVED_VEHICLE
+)
 
 @Composable
 fun OwnerNavigation(uid: String, organizationId: String, organizationName: String, onSignOut: () -> Unit) {
@@ -55,7 +68,8 @@ fun OwnerNavigation(uid: String, organizationId: String, organizationName: Strin
     val navController = rememberNavController()
     val entry by navController.currentBackStackEntryAsState()
     val selectedRoute = entry?.destination?.route ?: OwnerTab.DASHBOARD.route
-    val selectedTab = OwnerTab.entries.firstOrNull { it.route == selectedRoute }
+    val selectedTab = if (selectedRoute == VEHICLE_DETAILS) OwnerTab.FLEET
+    else OwnerTab.entries.firstOrNull { it.route == selectedRoute }
     var showQuickActions by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(uid, model) {
@@ -81,7 +95,8 @@ fun OwnerNavigation(uid: String, organizationId: String, organizationName: Strin
     val onBack: () -> Unit = { navController.popBackStack() }
 
     OwnerAppShell(
-        showBars = selectedRoute !in setOf(SEARCH, FLEET_SEARCH, ADD_VEHICLE, "$VEHICLE/{id}", "$VEHICLE/{id}/edytuj"),
+        showBars = selectedRoute !in fullScreenRoutes,
+        showTopBar = selectedRoute !in fullScreenRoutes && selectedRoute != VEHICLE_DETAILS,
         selectedTab = selectedTab,
         fullName = state.fullName,
         organizationName = organizationName,
@@ -96,9 +111,12 @@ fun OwnerNavigation(uid: String, organizationId: String, organizationName: Strin
         NavHost(navController, startDestination = OwnerTab.DASHBOARD.route, modifier = modifier) {
             composable(OwnerTab.DASHBOARD.route) { OwnerDashboardScreen(fleet, onTabClick) }
             composable(OwnerTab.FLEET.route) {
-                FleetRoute(fleet, fleetModel, onAddVehicle, {
-                    navController.navigate(FLEET_SEARCH) { launchSingleTop = true }
-                }, onOpenVehicle)
+                FleetRoute(
+                    fleet, fleetModel, onAddVehicle,
+                    onSearch = { navController.navigate(FLEET_SEARCH) { launchSingleTop = true } },
+                    onArchive = { navController.navigate(ARCHIVE) { launchSingleTop = true } },
+                    onOpen = onOpenVehicle
+                )
             }
             composable(FLEET_SEARCH) {
                 FleetSearchScreen(fleet, fleetModel::reload, onBack, onOpenVehicle)
@@ -111,15 +129,41 @@ fun OwnerNavigation(uid: String, organizationId: String, organizationName: Strin
                     }
                 }
             }
-            composable("$VEHICLE/{id}") { entry ->
+            composable(VEHICLE_DETAILS) { entry ->
                 val id = requireNotNull(entry.arguments?.getString("id"))
-                VehicleScreen(fleet, id, fleetModel::reload, onBack) {
-                    navController.navigate("$VEHICLE/$id/edytuj") { launchSingleTop = true }
-                }
+                val fromFleet = navController.previousBackStackEntry?.destination?.route == OwnerTab.FLEET.route
+                VehicleDetailsScreen(
+                    fleet, id, if (fromFleet) "‹ Flota" else "‹ Wróć", fleetModel::reload, onBack,
+                    onEdit = { navController.navigate("$VEHICLE/$id/edytuj") { launchSingleTop = true } },
+                    onStatus = { navController.navigate("$VEHICLE/$id/status") { launchSingleTop = true } },
+                    onArchive = { navController.navigate("$VEHICLE/$id/archiwizuj") { launchSingleTop = true } }
+                )
             }
-            composable("$VEHICLE/{id}/edytuj") { entry ->
+            composable(VEHICLE_EDIT) { entry ->
                 val id = requireNotNull(entry.arguments?.getString("id"))
                 VehicleFormRoute(organizationId, uid, id, onBack) { onBack() }
+            }
+            composable(VEHICLE_STATUS) { entry ->
+                val id = requireNotNull(entry.arguments?.getString("id"))
+                VehicleManagementRoute(VehicleAction.STATUS, organizationId, id, fleet, fleetModel::reload, onBack, onBack)
+            }
+            composable(VEHICLE_ARCHIVE) { entry ->
+                val id = requireNotNull(entry.arguments?.getString("id"))
+                VehicleManagementRoute(VehicleAction.ARCHIVE, organizationId, id, fleet, fleetModel::reload, onBack) {
+                    navController.navigate(ARCHIVE) {
+                        popUpTo(VEHICLE_DETAILS) { inclusive = true }
+                        launchSingleTop = true
+                    }
+                }
+            }
+            composable(ARCHIVE) {
+                VehicleArchiveScreen(fleet, fleetModel::reload, onBack) { id ->
+                    navController.navigate("$ARCHIVE/$id") { launchSingleTop = true }
+                }
+            }
+            composable(ARCHIVED_VEHICLE) { entry ->
+                val id = requireNotNull(entry.arguments?.getString("id"))
+                VehicleManagementRoute(VehicleAction.RESTORE, organizationId, id, fleet, fleetModel::reload, onBack, onBack)
             }
             OwnerTab.entries.filter { it != OwnerTab.DASHBOARD && it != OwnerTab.FLEET }.forEach { tab ->
                 composable(tab.route) { UnavailableOwnerModule(tab.label) }

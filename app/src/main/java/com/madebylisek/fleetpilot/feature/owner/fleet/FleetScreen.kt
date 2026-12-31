@@ -59,8 +59,15 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 @Composable
-fun FleetRoute(state: FleetUiState, model: FleetViewModel, onAdd: () -> Unit, onSearch: () -> Unit, onOpen: (String) -> Unit) {
-    FleetScreen(state, model::showCards, model::setFilters, model::reload, onAdd, onSearch, onOpen)
+fun FleetRoute(
+    state: FleetUiState,
+    model: FleetViewModel,
+    onAdd: () -> Unit,
+    onSearch: () -> Unit,
+    onArchive: () -> Unit,
+    onOpen: (String) -> Unit
+) {
+    FleetScreen(state, model::showCards, model::setFilters, model::reload, onAdd, onSearch, onArchive, onOpen)
 }
 
 @Composable
@@ -71,6 +78,7 @@ private fun FleetScreen(
     onRetry: () -> Unit,
     onAdd: () -> Unit,
     onSearch: () -> Unit,
+    onArchive: () -> Unit,
     onOpen: (String) -> Unit
 ) {
     val colors = FleetPilotTheme.colors
@@ -83,8 +91,15 @@ private fun FleetScreen(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("Flota", style = MaterialTheme.typography.headlineLarge, color = colors.onSurface)
-                if (!state.loading && !state.error) {
-                    Text(vehicleCount(visible.size), style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (!state.loading && !state.error) {
+                        Text(
+                            vehicleCount(visible.size),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = colors.onSurfaceVariant
+                        )
+                    }
+                    FleetPilotButton("Archiwum", onArchive, variant = FleetPilotButtonVariant.TEXT)
                 }
             }
             FleetPilotButton("+ Dodaj pojazd", onAdd)
@@ -234,20 +249,25 @@ fun VehicleItem(vehicle: Vehicle, card: Boolean, onClick: () -> Unit) {
     if (!card) HorizontalDivider(color = colors.outlineVariant)
 }
 
-private fun mileageLabel(mileage: Long) =
+internal fun mileageLabel(mileage: Long) =
     "${NumberFormat.getIntegerInstance(Locale.forLanguageTag("pl-PL")).format(mileage)} km"
 
 @Composable
-private fun VehicleStatusLabel(status: VehicleStatus) {
+internal fun VehicleStatusLabel(status: VehicleStatus) {
     val colors = FleetPilotTheme.colors
-    val dot = when (status) {
+    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(6.dp).background(vehicleStatusColor(status), CircleShape))
+        Text(status.label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+    }
+}
+
+@Composable
+internal fun vehicleStatusColor(status: VehicleStatus): Color {
+    val colors = FleetPilotTheme.colors
+    return when (status) {
         VehicleStatus.AVAILABLE -> colors.success
         VehicleStatus.IN_SERVICE -> colors.warning
         VehicleStatus.UNAVAILABLE -> colors.error
-    }
-    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(6.dp).background(dot, CircleShape))
-        Text(status.label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
     }
 }
 
@@ -299,29 +319,6 @@ fun FleetSearchScreen(state: FleetUiState, onRetry: () -> Unit, onBack: () -> Un
             }
             else -> LazyColumn {
                 items(results, key = Vehicle::id) { vehicle -> VehicleItem(vehicle, false) { onOpen(vehicle.id) } }
-            }
-        }
-    }
-}
-
-@Composable
-fun VehicleScreen(state: FleetUiState, id: String, onRetry: () -> Unit, onBack: () -> Unit, onEdit: () -> Unit) {
-    val colors = FleetPilotTheme.colors
-    val vehicle = state.vehicles.firstOrNull { it.id == id }
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        FleetHeader("Pojazd", onBack)
-        when {
-            state.loading || state.error -> FleetLoadFeedback(state.loading, onRetry)
-            vehicle == null -> FleetPilotInfoCard("Pojazd niedostępny", "Wróć do floty i wybierz inny pojazd.")
-            else -> {
-                Text(vehicle.data.name, style = MaterialTheme.typography.headlineMedium, color = colors.onSurface)
-                Text(
-                    "${vehicle.data.brandModel} · ${vehicle.data.registrationNumber} · ${vehicle.data.productionYear}",
-                    color = colors.onSurfaceVariant
-                )
-                VehicleStatusLabel(vehicle.status)
-                Text(mileageLabel(vehicle.currentMileageKm), color = colors.onSurface)
-                FleetPilotButton("Edytuj dane", onEdit, Modifier.fillMaxWidth())
             }
         }
     }

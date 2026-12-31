@@ -7,6 +7,11 @@ enum class VehicleStatus(val label: String) {
     AVAILABLE("Dostępny"), IN_SERVICE("W serwisie"), UNAVAILABLE("Niedostępny")
 }
 
+enum class VehicleArchiveReason(val label: String) {
+    SOLD("Sprzedaż"), LEASE_ENDED("Koniec leasingu"),
+    DECOMMISSIONED("Wycofanie z eksploatacji"), OTHER("Inny")
+}
+
 enum class VehicleType(val label: String) {
     PASSENGER_CAR("Samochód osobowy"), VAN("Samochód dostawczy"), TRUCK("Samochód ciężarowy"),
     MOTORCYCLE("Motocykl"), OTHER("Inny")
@@ -61,7 +66,14 @@ data class Vehicle(
     val createdBy: String,
     val information: VehicleInformation,
     val photoPath: String?,
-    val archivedAt: Timestamp?
+    val archivedAt: Timestamp?,
+    val statusReason: String? = null,
+    val statusNote: String? = null,
+    val statusChangedAt: Timestamp? = null,
+    val expectedAvailableOn: LocalDate? = null,
+    val archiveReason: VehicleArchiveReason? = null,
+    val archiveNote: String? = null,
+    val archivedOn: LocalDate? = null
 ) {
     fun matches(query: String): Boolean {
         val term = query.trim()

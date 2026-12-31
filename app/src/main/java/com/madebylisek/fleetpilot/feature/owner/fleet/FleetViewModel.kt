@@ -53,6 +53,7 @@ data class FleetFilters(
 
 data class FleetUiState(
     val vehicles: List<Vehicle> = emptyList(),
+    val archivedVehicles: List<Vehicle> = emptyList(),
     val loading: Boolean = true,
     val error: Boolean = false,
     val cards: Boolean = true,
@@ -87,10 +88,22 @@ class FleetViewModel(
         observation?.cancel()
         _state.update { it.copy(loading = true, error = false) }
         observation = viewModelScope.launch {
-            repository.observeActive(organizationId)
-                .catch { _state.update { it.copy(vehicles = emptyList(), loading = false, error = true) } }
+            repository.observeVehicles(organizationId)
+                .catch {
+                    _state.update {
+                        it.copy(vehicles = emptyList(), archivedVehicles = emptyList(), loading = false, error = true)
+                    }
+                }
                 .collect { vehicles ->
-                    _state.update { it.copy(vehicles = vehicles, loading = false, error = false) }
+                    val (active, archived) = vehicles.partition { it.archivedAt == null }
+                    _state.update {
+                        it.copy(
+                            vehicles = active,
+                            archivedVehicles = archived.sortedByDescending(Vehicle::archivedAt),
+                            loading = false,
+                            error = false
+                        )
+                    }
                 }
         }
     }

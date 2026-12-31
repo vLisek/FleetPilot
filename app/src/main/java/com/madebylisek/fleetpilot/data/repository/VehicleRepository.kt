@@ -9,6 +9,7 @@ import com.google.firebase.firestore.Source
 import com.madebylisek.fleetpilot.data.model.FuelType
 import com.madebylisek.fleetpilot.data.model.Transmission
 import com.madebylisek.fleetpilot.data.model.Vehicle
+import com.madebylisek.fleetpilot.data.model.VehicleArchiveReason
 import com.madebylisek.fleetpilot.data.model.VehicleData
 import com.madebylisek.fleetpilot.data.model.VehicleInformation
 import com.madebylisek.fleetpilot.data.model.VehicleStatus
@@ -24,19 +25,15 @@ class VehicleRepository(
     private fun vehicles(organizationId: String) =
         firestore.collection("organizations").document(organizationId).collection("vehicles")
 
-    fun observeActive(organizationId: String) = callbackFlow {
+    fun observeVehicles(organizationId: String) = callbackFlow {
         val registration = vehicles(organizationId).addSnapshotListener(MetadataChanges.INCLUDE) { snapshot, error ->
             if (error != null) {
                 close(error)
                 return@addSnapshotListener
             }
             if (snapshot == null || snapshot.metadata.hasPendingWrites()) return@addSnapshotListener
-            // Documents with an omitted archivedAt are active as well.
             try {
-                val active = snapshot.documents
-                    .filter { it.get("archivedAt") == null }
-                    .map { it.toVehicle() }
-                trySend(active)
+                trySend(snapshot.documents.map { it.toVehicle() })
             } catch (exception: Exception) {
                 close(exception)
             }
@@ -98,11 +95,64 @@ class VehicleRepository(
         val changes = data.fields().filter { (key, value) -> previous[key] != value }
         if (changes.isEmpty()) return
         val updates = changes.mapValues { (_, value) -> value ?: FieldValue.delete() }
+        updateVehicle(organizationId, id, updates) { it.getTimestamp("archivedAt") == null }
+    }
+
+    suspend fun changeStatus(
+        organizationId: String,
+        original: Vehicle,
+        status: VehicleStatus,
+        reason: String,
+        note: String?,
+        expectedAvailableOn: LocalDate?
+    ) = updateVehicle(
+        organizationId, original.id,
+        mapOf(
+            "status" to status.name,
+            "statusReason" to reason,
+            "statusNote" to (note ?: FieldValue.delete()),
+            "statusChangedAt" to FieldValue.serverTimestamp(),
+            "expectedAvailableOn" to (expectedAvailableOn?.toString() ?: FieldValue.delete())
+        )
+    ) { current ->
+        current.getTimestamp("archivedAt") == null &&
+            current.getString("status") == original.status.name &&
+            current.getTimestamp("statusChangedAt") == original.statusChangedAt &&
+            status != original.status
+    }
+
+    suspend fun archive(
+        organizationId: String,
+        id: String,
+        reason: VehicleArchiveReason,
+        note: String?,
+        archivedOn: LocalDate
+    ) = updateVehicle(
+        organizationId, id,
+        mapOf(
+            "archivedAt" to FieldValue.serverTimestamp(),
+            "archivedOn" to archivedOn.toString(),
+            "archiveReason" to reason.name,
+            "archiveNote" to (note ?: FieldValue.delete())
+        )
+    ) { it.getTimestamp("archivedAt") == null }
+
+    suspend fun restore(organizationId: String, original: Vehicle) = updateVehicle(
+        organizationId, original.id,
+        listOf("archivedAt", "archivedOn", "archiveReason", "archiveNote").associateWith { FieldValue.delete() }
+    ) { original.archivedAt != null && it.getTimestamp("archivedAt") == original.archivedAt }
+
+    private suspend fun updateVehicle(
+        organizationId: String,
+        id: String,
+        fields: Map<String, Any>,
+        canUpdate: (DocumentSnapshot) -> Boolean
+    ) {
         val vehicle = vehicles(organizationId).document(id)
         firestore.runTransaction { transaction ->
             val current = transaction.get(vehicle)
-            check(current.exists() && current.get("archivedAt") == null)
-            transaction.update(vehicle, updates + ("updatedAt" to FieldValue.serverTimestamp()))
+            check(current.exists() && canUpdate(current))
+            transaction.update(vehicle, fields + ("updatedAt" to FieldValue.serverTimestamp()))
         }.await()
     }
 
@@ -168,7 +218,14 @@ class VehicleRepository(
                 notes = getString("notes")
             ),
             photoPath = getString("photoPath"),
-            archivedAt = getTimestamp("archivedAt")
+            archivedAt = getTimestamp("archivedAt"),
+            statusReason = getString("statusReason"),
+            statusNote = getString("statusNote"),
+            statusChangedAt = getTimestamp("statusChangedAt"),
+            expectedAvailableOn = date("expectedAvailableOn"),
+            archiveReason = getString("archiveReason")?.let(VehicleArchiveReason::valueOf),
+            archiveNote = getString("archiveNote"),
+            archivedOn = date("archivedOn")
         )
     }
 }

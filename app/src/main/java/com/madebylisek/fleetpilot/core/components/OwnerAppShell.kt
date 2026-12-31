@@ -68,6 +68,7 @@ fun OwnerAppShell(
     onNotifications: () -> Unit,
     onRetryProfile: () -> Unit,
     onSignOut: () -> Unit,
+    showTopBar: Boolean = showBars,
     content: @Composable (Modifier) -> Unit
 ) {
     Scaffold(
@@ -75,7 +76,7 @@ fun OwnerAppShell(
         containerColor = FleetPilotTheme.colors.surface,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         topBar = {
-            if (showBars) {
+            if (showTopBar) {
                 OwnerTopBar(
                     fullName, organizationName, profileUnavailable,
                     onSearch, onQuickActions, onNotifications, onRetryProfile, onSignOut
