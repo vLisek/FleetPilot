@@ -38,7 +38,7 @@ enum class OwnerQuickAction(val label: String, val subtitle: String, @param:Draw
     REPORT_FAULT("Zgłoś usterkę", "Problem techniczny pojazdu", R.drawable.ic_build),
     ADD_DEADLINE("Dodaj termin", "OC, badanie lub serwis", R.drawable.ic_calendar_clock),
     ADD_EXPENSE("Dodaj wydatek", "Paliwo, serwis lub części", R.drawable.ic_account_balance_wallet),
-    LOG_MILEAGE("Zarejestruj przebieg", "Odczyt i zdjęcie licznika", R.drawable.ic_speed)
+    LOG_MILEAGE("Zarejestruj przebieg", "Nowy odczyt licznika", R.drawable.ic_speed)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

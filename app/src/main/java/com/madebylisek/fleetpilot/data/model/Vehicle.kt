@@ -14,7 +14,28 @@ enum class VehicleArchiveReason(val label: String) {
 
 enum class VehicleType(val label: String) {
     PASSENGER_CAR("Samochód osobowy"), VAN("Samochód dostawczy"), TRUCK("Samochód ciężarowy"),
-    MOTORCYCLE("Motocykl"), OTHER("Inny")
+    MOTORCYCLE("Motocykl"), TRACTOR_UNIT("Ciągnik siodłowy"), OTHER("Inny")
+}
+
+enum class VehicleBodyType(val label: String) {
+    BOX_VAN("Furgon"), REFRIGERATED("Chłodnia"), INSULATED("Izoterma"), CURTAINSIDE("Firanka"),
+    BOX("Kontener"), CAR_TRANSPORTER("Laweta"), TIPPER("Wywrotka"), FLATBED("Platforma"),
+    TANKER("Cysterna"), OTHER("Inna");
+
+    companion object {
+        private val van = listOf(BOX_VAN, REFRIGERATED, INSULATED, CURTAINSIDE, BOX, CAR_TRANSPORTER, FLATBED, OTHER)
+        private val truck = listOf(REFRIGERATED, INSULATED, CURTAINSIDE, BOX, CAR_TRANSPORTER, TIPPER, FLATBED, TANKER, OTHER)
+
+        fun forCategory(category: VehicleType?) = when (category) {
+            VehicleType.VAN -> van
+            VehicleType.TRUCK -> truck
+            else -> emptyList()
+        }
+
+        fun accepts(category: VehicleType?, value: String): Boolean =
+            value.isEmpty() || if (category == VehicleType.OTHER) value.length <= 80
+            else forCategory(category).any { it.name == value }
+    }
 }
 
 enum class FuelType(val label: String) {
@@ -38,10 +59,14 @@ data class VehicleData(
     val engineCapacityCc: Long? = null,
     val enginePowerHp: Long? = null,
     val transmission: Transmission? = null,
-    val tankCapacityLiters: Long? = null
+    val tankCapacityLiters: Long? = null,
+    val bodyType: String? = null
 ) {
     val name: String get() = customName ?: brandModel
     val brandModel: String get() = "$brand $model"
+    val bodyTypeLabel: String?
+        get() = if (vehicleType == VehicleType.OTHER) bodyType
+        else VehicleBodyType.forCategory(vehicleType).firstOrNull { it.name == bodyType }?.label
 }
 
 data class VehicleInformation(
@@ -73,15 +98,15 @@ data class Vehicle(
     val expectedAvailableOn: LocalDate? = null,
     val archiveReason: VehicleArchiveReason? = null,
     val archiveNote: String? = null,
-    val archivedOn: LocalDate? = null
+    val archivedOn: LocalDate? = null,
+    val lastMileageSequence: Long = 0
 ) {
     fun matches(query: String): Boolean {
         val term = query.trim()
         if (term.isEmpty()) return true
-        val compact = term.filterNot { it.isWhitespace() || it == '-' }
+        val compact = registrationKey(term)
         return listOf(data.brandModel, data.customName, data.registrationNumber, data.vin)
             .any { it?.contains(term, ignoreCase = true) == true } ||
-            (compact.isNotEmpty() && data.registrationNumber.filterNot { it.isWhitespace() || it == '-' }
-                .contains(compact, ignoreCase = true))
+            (compact.isNotEmpty() && registrationKey(data.registrationNumber).contains(compact))
     }
 }

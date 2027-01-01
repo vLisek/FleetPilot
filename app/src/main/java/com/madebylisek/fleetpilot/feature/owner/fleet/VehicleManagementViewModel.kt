@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.madebylisek.fleetpilot.data.model.Vehicle
 import com.madebylisek.fleetpilot.data.model.VehicleArchiveReason
 import com.madebylisek.fleetpilot.data.model.VehicleStatus
+import com.madebylisek.fleetpilot.data.repository.DuplicateRegistrationException
 import com.madebylisek.fleetpilot.data.repository.VehicleRepository
 import java.time.LocalDate
 import kotlinx.coroutines.CancellationException
@@ -15,6 +16,7 @@ import kotlinx.coroutines.launch
 internal data class VehicleOperationState(
     val saving: Boolean = false,
     val failure: Boolean = false,
+    val duplicateRegistration: Boolean = false,
     val complete: Boolean = false,
     val statusError: String? = null,
     val reasonError: String? = null,
@@ -88,8 +90,9 @@ internal class VehicleManagementViewModel(
                 _state.value = VehicleOperationState(complete = true)
             } catch (exception: CancellationException) {
                 throw exception
-            } catch (_: Exception) {
-                _state.value = VehicleOperationState(failure = true)
+            } catch (exception: Exception) {
+                val duplicate = generateSequence<Throwable>(exception) { it.cause }.any { it is DuplicateRegistrationException }
+                _state.value = VehicleOperationState(failure = true, duplicateRegistration = duplicate)
             }
         }
     }

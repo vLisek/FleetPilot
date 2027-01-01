@@ -5,22 +5,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -28,17 +23,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.madebylisek.fleetpilot.core.components.FleetPilotBottomSheet
 import com.madebylisek.fleetpilot.core.components.FleetPilotButton
 import com.madebylisek.fleetpilot.core.components.FleetPilotButtonVariant
+import com.madebylisek.fleetpilot.core.components.FleetPilotHeader
 import com.madebylisek.fleetpilot.core.components.FleetPilotInfoCard
+import com.madebylisek.fleetpilot.core.components.FleetPilotSelectionOption
+import com.madebylisek.fleetpilot.core.components.FleetPilotSelector
 import com.madebylisek.fleetpilot.core.components.FleetPilotTextField
+import com.madebylisek.fleetpilot.core.components.FleetPilotDatePicker
 import com.madebylisek.fleetpilot.core.theme.FleetPilotTheme
 import com.madebylisek.fleetpilot.data.model.Vehicle
 import com.madebylisek.fleetpilot.data.model.VehicleArchiveReason
@@ -57,6 +55,7 @@ fun VehicleManagementRoute(
     fleet: FleetUiState,
     onRetry: () -> Unit,
     onBack: () -> Unit,
+    onMileage: () -> Unit = {},
     onComplete: () -> Unit
 ) {
     val model: VehicleManagementViewModel = viewModel { VehicleManagementViewModel(organizationId) }
@@ -70,7 +69,7 @@ fun VehicleManagementRoute(
         Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        FleetHeader(action.title, { if (!busy) onBack() })
+        FleetPilotHeader(action.title, { if (!busy) onBack() })
         Box(Modifier.weight(1f)) {
             when {
                 fleet.loading || fleet.error -> Column { FleetLoadFeedback(fleet.loading, onRetry) }
@@ -78,7 +77,7 @@ fun VehicleManagementRoute(
                 vehicle == null -> VehicleUnavailable()
                 action == VehicleAction.STATUS -> VehicleStatusScreen(vehicle, state, model)
                 action == VehicleAction.ARCHIVE -> VehicleArchivingScreen(vehicle, state, model)
-                else -> ArchivedVehicleScreen(vehicle, state) { model.restore(vehicle) }
+                else -> ArchivedVehicleScreen(vehicle, state, onMileage) { model.restore(vehicle) }
             }
         }
     }
@@ -109,33 +108,21 @@ private fun VehicleStatusScreen(vehicle: Vehicle, state: VehicleOperationState, 
                 Column(Modifier.selectableGroup()) {
                     VehicleStatus.entries.forEachIndexed { index, option ->
                         if (index > 0) HorizontalDivider(color = colors.outlineVariant)
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 54.dp)
-                                .selectable(option == status, enabled = enabled, role = Role.RadioButton) {
-                                    status = option
-                                    model.clearErrors()
-                                },
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        val description = when (option) {
+                            VehicleStatus.AVAILABLE -> "Gotowy do eksploatacji"
+                            VehicleStatus.IN_SERVICE -> "Czasowo wyłączony"
+                            VehicleStatus.UNAVAILABLE -> "Nie może być używany"
+                        }
+                        FleetPilotSelectionOption(
+                            label = option.label,
+                            selected = option == status,
+                            description = description,
+                            enabled = enabled,
+                            leadingContent = { Box(Modifier.size(8.dp).background(vehicleStatusColor(option), CircleShape)) },
+                            radioAtEnd = true
                         ) {
-                            Box(Modifier.size(8.dp).background(vehicleStatusColor(option), CircleShape))
-                            Column(Modifier.weight(1f)) {
-                                Text(option.label, style = MaterialTheme.typography.titleSmall)
-                                val description = when (option) {
-                                    VehicleStatus.AVAILABLE -> "Gotowy do eksploatacji"
-                                    VehicleStatus.IN_SERVICE -> "Czasowo wyłączony"
-                                    VehicleStatus.UNAVAILABLE -> "Nie może być używany"
-                                }
-                                Text(description, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-                            }
-                            RadioButton(
-                                selected = option == status,
-                                onClick = null,
-                                enabled = enabled,
-                                colors = RadioButtonDefaults.colors(
-                                    selectedColor = colors.primary, unselectedColor = colors.onSurfaceVariant
-                                )
-                            )
+                            status = option
+                            model.clearErrors()
                         }
                     }
                 }
@@ -148,7 +135,7 @@ private fun VehicleStatusScreen(vehicle: Vehicle, state: VehicleOperationState, 
                 }, "Powód zmiany *",
                 enabled = enabled, errorMessage = state.reasonError
             )
-            FleetSelector(
+            FleetPilotSelector(
                 "Przewidywana dostępność", date?.format(displayDate) ?: "Wybierz datę",
                 enabled = enabled, onClick = {
                     focus.clearFocus()
@@ -174,7 +161,7 @@ private fun VehicleStatusScreen(vehicle: Vehicle, state: VehicleOperationState, 
         )
     }
     if (showDate) {
-        VehicleDatePicker(date, false, { showDate = false }, {
+        FleetPilotDatePicker(date, false, { showDate = false }, {
             dateValue = it?.toString()
             showDate = false
             model.clearErrors()
@@ -200,14 +187,14 @@ private fun VehicleArchivingScreen(vehicle: Vehicle, state: VehicleOperationStat
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             VehicleHeading(vehicle, "${vehicle.data.registrationNumber} · ${mileageLabel(vehicle.currentMileageKm)}")
-            FleetSelector(
+            FleetPilotSelector(
                 "Powód archiwizacji *", reason?.label ?: "Wybierz powód",
                 enabled = enabled, error = state.reasonError, onClick = {
                     focus.clearFocus()
                     showReasons = true
                 }
             )
-            FleetSelector(
+            FleetPilotSelector(
                 "Data archiwizacji *", date.format(displayDate),
                 enabled = enabled, error = state.dateError, onClick = {
                     focus.clearFocus()
@@ -237,21 +224,20 @@ private fun VehicleArchivingScreen(vehicle: Vehicle, state: VehicleOperationStat
         )
     }
     if (showReasons) {
-        FleetSheet({ showReasons = false }) {
-            Text("Powód archiwizacji", style = MaterialTheme.typography.titleLarge)
-            VehicleArchiveReason.entries.forEach { option ->
-                FleetPilotButton(
-                    option.label, {
+        FleetPilotBottomSheet("Powód archiwizacji", { showReasons = false }) {
+            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                VehicleArchiveReason.entries.forEach { option ->
+                    FleetPilotSelectionOption(option.label, option == reason) {
                         reason = option
                         showReasons = false
                         model.clearErrors()
-                    }, Modifier.fillMaxWidth(), FleetPilotButtonVariant.TEXT
-                )
+                    }
+                }
             }
         }
     }
     if (showDate) {
-        VehicleDatePicker(date, true, { showDate = false }, {
+        FleetPilotDatePicker(date, true, { showDate = false }, {
             if (it != null) dateValue = it.toString()
             showDate = false
             model.clearErrors()

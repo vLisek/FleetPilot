@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,23 +11,16 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,9 +37,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.madebylisek.fleetpilot.R
+import com.madebylisek.fleetpilot.core.components.FleetPilotBottomSheet
 import com.madebylisek.fleetpilot.core.components.FleetPilotButton
 import com.madebylisek.fleetpilot.core.components.FleetPilotButtonVariant
+import com.madebylisek.fleetpilot.core.components.FleetPilotHeader
 import com.madebylisek.fleetpilot.core.components.FleetPilotInfoCard
+import com.madebylisek.fleetpilot.core.components.FleetPilotSelectionOption
+import com.madebylisek.fleetpilot.core.components.FleetPilotSelector
 import com.madebylisek.fleetpilot.core.components.FleetPilotTextField
 import com.madebylisek.fleetpilot.core.components.OwnerRoundButton
 import com.madebylisek.fleetpilot.core.theme.FleetPilotTheme
@@ -284,28 +280,14 @@ fun FleetLoadFeedback(loading: Boolean, onRetry: () -> Unit) {
 }
 
 @Composable
-fun FleetHeader(title: String, onBack: () -> Unit, subtitle: String? = null) {
-    val colors = FleetPilotTheme.colors
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        OwnerRoundButton(R.drawable.ic_arrow_back, "Wróć", colors.surfaceContainer, colors.onSurface, onBack)
-        Column {
-            Text(title, style = MaterialTheme.typography.titleLarge, color = colors.onSurface)
-            if (subtitle != null) {
-                Text(subtitle, style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
-            }
-        }
-    }
-}
-
-@Composable
 fun FleetSearchScreen(state: FleetUiState, onRetry: () -> Unit, onBack: () -> Unit, onOpen: (String) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     val results = remember(state.vehicles, query) { state.search(query) }
     Column(
-        Modifier.fillMaxSize().imePadding().padding(16.dp),
+        Modifier.fillMaxSize().imePadding().padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        FleetHeader("Szukaj pojazdu", onBack)
+        FleetPilotHeader("Szukaj pojazdu", onBack)
         VehicleSearchField(query, { query = it }, "Szukaj")
         when {
             state.loading || state.error -> FleetLoadFeedback(state.loading, onRetry)
@@ -331,18 +313,6 @@ internal fun VehicleSearchField(query: String, onChange: (String) -> Unit, label
     })
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun FleetSheet(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    val colors = FleetPilotTheme.colors
-    ModalBottomSheet(onDismissRequest = onDismiss, containerColor = colors.surfaceContainer, contentColor = colors.onSurface) {
-        Column(
-            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp), content = content
-        )
-    }
-}
-
 @Composable
 private fun FleetFiltersSheet(state: FleetUiState, onDismiss: () -> Unit, onApply: (FleetFilters) -> Unit) {
     var status by rememberSaveable { mutableStateOf(state.filters.status) }
@@ -350,56 +320,69 @@ private fun FleetFiltersSheet(state: FleetUiState, onDismiss: () -> Unit, onAppl
     var model by rememberSaveable { mutableStateOf(state.filters.model) }
     var sort by rememberSaveable { mutableStateOf(state.filters.sort) }
     var choosingBrand by rememberSaveable { mutableStateOf<Boolean?>(null) }
-    FleetSheet({ if (choosingBrand != null) choosingBrand = null else onDismiss() }) {
-        val choosing = choosingBrand
+    val choosing = choosingBrand
+    FleetPilotBottomSheet(
+        title = when (choosing) {
+            true -> "Wybierz markę"
+            false -> "Wybierz model"
+            null -> "Filtry i sortowanie"
+        },
+        onDismiss = { if (choosingBrand != null) choosingBrand = null else onDismiss() },
+        onBack = if (choosing != null) ({ choosingBrand = null }) else null
+    ) {
         if (choosing != null) {
             var query by rememberSaveable { mutableStateOf("") }
-            FleetHeader(if (choosing) "Wybierz markę" else "Wybierz model", { choosingBrand = null })
             VehicleSearchField(query, { query = it }, "Szukaj")
             val options = if (choosing) state.brands else state.models(brand)
             val selected = if (choosing) brand else model
             val allLabel = if (choosing) "Wszystkie marki" else "Wszystkie modele"
             val matches = options.filter { it.contains(query.trim(), ignoreCase = true) }
             val choices = (if (query.isBlank()) listOf<String?>(null) else emptyList()) + matches
-            choices.forEach { option ->
-                RadioOption(option ?: allLabel, selected.equals(option, ignoreCase = true), Modifier.fillMaxWidth()) {
-                    if (choosing) {
-                        if (brand != option) model = null
-                        brand = option
-                    } else {
-                        model = option
+            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                choices.forEach { option ->
+                    FleetPilotSelectionOption(option ?: allLabel, selected.equals(option, ignoreCase = true)) {
+                        if (choosing) {
+                            if (brand != option) model = null
+                            brand = option
+                        } else {
+                            model = option
+                        }
+                        choosingBrand = null
                     }
-                    choosingBrand = null
                 }
-                HorizontalDivider(color = FleetPilotTheme.colors.outlineVariant)
+                if (choices.isEmpty()) Text("Brak wyników")
             }
-            if (choices.isEmpty()) Text("Brak wyników")
         } else {
-            Text("Filtry i sortowanie", style = MaterialTheme.typography.titleLarge)
-            Text("Status pojazdu", style = MaterialTheme.typography.titleSmall)
-            listOf(null, VehicleStatus.AVAILABLE, VehicleStatus.UNAVAILABLE, VehicleStatus.IN_SERVICE)
-                .chunked(2).forEach { pair ->
-                    Row(Modifier.fillMaxWidth()) {
-                        pair.forEach { option ->
-                            RadioOption(option?.label ?: "Wszystkie", status == option, Modifier.weight(1f)) {
-                                status = option
+            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Status pojazdu", style = MaterialTheme.typography.titleSmall)
+                listOf(null, VehicleStatus.AVAILABLE, VehicleStatus.UNAVAILABLE, VehicleStatus.IN_SERVICE)
+                    .chunked(2).forEach { pair ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            pair.forEach { option ->
+                                FleetPilotSelectionOption(option?.label ?: "Wszystkie", status == option, Modifier.weight(1f)) {
+                                    status = option
+                                }
                             }
                         }
                     }
-                }
-            HorizontalDivider(color = FleetPilotTheme.colors.outlineVariant)
-            Text("Marka i model", style = MaterialTheme.typography.titleSmall)
-            FleetSelector("Marka", brand ?: "Wszystkie marki", onClick = { choosingBrand = true })
-            FleetSelector(
-                "Model", model ?: if (brand == null) "Najpierw wybierz markę" else "Wszystkie modele",
-                enabled = brand != null, onClick = { choosingBrand = false }
-            )
-            HorizontalDivider(color = FleetPilotTheme.colors.outlineVariant)
-            Text("Sortowanie", style = MaterialTheme.typography.titleSmall)
-            FleetSort.entries.chunked(2).forEach { pair ->
-                Row {
-                    pair.forEach { option ->
-                        RadioOption(option.label, option == sort, Modifier.weight(1f)) { sort = option }
+                HorizontalDivider(color = FleetPilotTheme.colors.outlineVariant)
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Marka i model", style = MaterialTheme.typography.titleSmall)
+                FleetPilotSelector("Marka", brand ?: "Wszystkie marki", onClick = { choosingBrand = true })
+                FleetPilotSelector(
+                    "Model", model ?: if (brand == null) "Najpierw wybierz markę" else "Wszystkie modele",
+                    enabled = brand != null, onClick = { choosingBrand = false }
+                )
+                HorizontalDivider(color = FleetPilotTheme.colors.outlineVariant)
+            }
+            Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Sortowanie", style = MaterialTheme.typography.titleSmall)
+                FleetSort.entries.chunked(2).forEach { pair ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        pair.forEach { option ->
+                            FleetPilotSelectionOption(option.label, option == sort, Modifier.weight(1f)) { sort = option }
+                        }
                     }
                 }
             }
@@ -412,53 +395,6 @@ private fun FleetFiltersSheet(state: FleetUiState, onDismiss: () -> Unit, onAppl
                 }, variant = FleetPilotButtonVariant.TEXT)
                 FleetPilotButton("Zastosuj", { onApply(FleetFilters(status, brand, model, sort)) }, Modifier.weight(1f))
             }
-        }
-    }
-}
-
-@Composable
-private fun RadioOption(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
-    val colors = FleetPilotTheme.colors
-    Row(
-        modifier.heightIn(min = 48.dp).selectable(selected, role = Role.RadioButton, onClick = onClick),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        RadioButton(
-            selected = selected, onClick = null,
-            modifier = Modifier.width(30.dp),
-            colors = RadioButtonDefaults.colors(selectedColor = colors.primary, unselectedColor = colors.onSurfaceVariant)
-        )
-        Text(label, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
-    }
-}
-
-@Composable
-internal fun FleetSelector(
-    label: String, value: String, modifier: Modifier = Modifier,
-    enabled: Boolean = true, error: String? = null, onClick: () -> Unit
-) {
-    val colors = FleetPilotTheme.colors
-    Column(modifier.fillMaxWidth()) {
-        Surface(
-            onClick = onClick, enabled = enabled, shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth(), color = colors.surfaceContainer
-        ) {
-            Row(
-                Modifier.heightIn(min = 56.dp).padding(horizontal = 12.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(label, style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                    Text(
-                        value, style = MaterialTheme.typography.bodyMedium,
-                        color = if (enabled) colors.onSurface else colors.onSurfaceVariant
-                    )
-                }
-                Icon(painterResource(R.drawable.ic_chevron_right), null, Modifier.size(24.dp), colors.onSurfaceVariant)
-            }
-        }
-        if (error != null) {
-            Text(error, Modifier.padding(start = 12.dp), style = MaterialTheme.typography.bodySmall, color = colors.error)
         }
     }
 }

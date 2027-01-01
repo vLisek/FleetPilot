@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
@@ -32,6 +31,7 @@ import com.google.firebase.Timestamp
 import com.madebylisek.fleetpilot.R
 import com.madebylisek.fleetpilot.core.components.FleetPilotButton
 import com.madebylisek.fleetpilot.core.components.FleetPilotButtonVariant
+import com.madebylisek.fleetpilot.core.components.FleetPilotHeader
 import com.madebylisek.fleetpilot.core.components.FleetPilotInfoCard
 import com.madebylisek.fleetpilot.core.theme.FleetPilotTheme
 import com.madebylisek.fleetpilot.data.model.Vehicle
@@ -44,12 +44,13 @@ import java.time.temporal.ChronoUnit
 fun VehicleDetailsScreen(
     state: FleetUiState,
     id: String,
-    backLabel: String,
     onRetry: () -> Unit,
     onBack: () -> Unit,
     onEdit: () -> Unit,
+    onCorrect: () -> Unit,
     onStatus: () -> Unit,
-    onArchive: () -> Unit
+    onArchive: () -> Unit,
+    onMileage: () -> Unit
 ) {
     val colors = FleetPilotTheme.colors
     val vehicle = state.vehicles.firstOrNull { it.id == id }
@@ -57,25 +58,9 @@ fun VehicleDetailsScreen(
         Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            FleetPilotButton(backLabel, onBack, variant = FleetPilotButtonVariant.TEXT)
+        FleetPilotHeader("Szczegóły pojazdu", onBack) {
             if (vehicle != null && !state.loading && !state.error) {
-                Surface(
-                    onClick = onEdit,
-                    color = colors.surfaceContainer,
-                    shape = CircleShape
-                ) {
-                    Row(
-                        Modifier.heightIn(min = 48.dp).padding(horizontal = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Edytuj dane", style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
-                    }
-                }
+                FleetPilotButton("Edytuj dane", onEdit, variant = FleetPilotButtonVariant.TEXT)
             }
         }
         when {
@@ -85,7 +70,7 @@ fun VehicleDetailsScreen(
                 Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(bottom = 10.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                VehicleOverview(vehicle, onStatus)
+                VehicleOverview(vehicle, onStatus, onMileage)
                 VehicleDeadlines(vehicle)
                 VehiclePanel {
                     Text("Koszty eksploatacji", style = MaterialTheme.typography.titleMedium)
@@ -94,7 +79,7 @@ fun VehicleDetailsScreen(
                         style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant
                     )
                 }
-                VehicleIdentification(vehicle)
+                VehicleIdentification(vehicle, onCorrect)
                 VehiclePanel {
                     Text("Stan eksploatacyjny", style = MaterialTheme.typography.titleMedium)
                     VehicleStatusLabel(vehicle.status)
@@ -113,7 +98,7 @@ fun VehicleDetailsScreen(
 }
 
 @Composable
-private fun VehicleOverview(vehicle: Vehicle, onStatus: () -> Unit) {
+private fun VehicleOverview(vehicle: Vehicle, onStatus: () -> Unit, onMileage: () -> Unit) {
     val colors = FleetPilotTheme.colors
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -159,10 +144,7 @@ private fun VehicleOverview(vehicle: Vehicle, onStatus: () -> Unit) {
                     "Odczyt ${vehicle.lastMileageAt.calendarDate().format(displayDate)}",
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant
                 )
-                Text(
-                    "Historia licznika", Modifier.padding(top = 10.dp),
-                    style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant
-                )
+                FleetPilotButton("Historia licznika", onMileage, variant = FleetPilotButtonVariant.TEXT)
             }
         }
     }
@@ -198,7 +180,7 @@ private fun VehicleDeadlines(vehicle: Vehicle) {
 }
 
 @Composable
-private fun VehicleIdentification(vehicle: Vehicle) {
+private fun VehicleIdentification(vehicle: Vehicle, onCorrect: (() -> Unit)? = null) {
     val data = vehicle.data
     VehiclePanel {
         Text("Dane pojazdu", style = MaterialTheme.typography.titleMedium)
@@ -208,11 +190,16 @@ private fun VehicleIdentification(vehicle: Vehicle) {
         VehicleValue("Rok produkcji", data.productionYear.toString())
         data.vin?.let { VehicleValue("VIN", it) }
         VehicleValue("Rodzaj pojazdu", data.vehicleType.label)
+        data.bodyTypeLabel?.let { VehicleValue("Zabudowa", it) }
         VehicleValue("Rodzaj paliwa", data.fuelType.label)
         data.engineCapacityCc?.let { VehicleValue("Pojemność silnika", "$it cm³") }
         data.enginePowerHp?.let { VehicleValue("Moc silnika", "$it KM") }
         data.transmission?.let { VehicleValue("Skrzynia biegów", it.label) }
         data.tankCapacityLiters?.let { VehicleValue("Pojemność zbiornika", "$it l") }
+        vehicle.information.notes?.let { VehicleValue("Notatki", it) }
+        if (onCorrect != null) {
+            FleetPilotButton("Koryguj dane techniczne", onCorrect, variant = FleetPilotButtonVariant.TEXT)
+        }
     }
 }
 
@@ -223,7 +210,7 @@ fun VehicleArchiveScreen(state: FleetUiState, onRetry: () -> Unit, onBack: () ->
         Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        FleetHeader("Archiwum floty", onBack)
+        FleetPilotHeader("Archiwum floty", onBack)
         Text("Pojazdy zarchiwizowane", style = MaterialTheme.typography.headlineMedium, color = colors.onSurface)
         when {
             state.loading || state.error -> FleetLoadFeedback(state.loading, onRetry)
@@ -273,6 +260,7 @@ fun VehicleArchiveScreen(state: FleetUiState, onRetry: () -> Unit, onBack: () ->
 internal fun ArchivedVehicleScreen(
     vehicle: Vehicle,
     state: VehicleOperationState,
+    onMileage: () -> Unit,
     onRestore: () -> Unit
 ) {
     val colors = FleetPilotTheme.colors
@@ -295,8 +283,11 @@ internal fun ArchivedVehicleScreen(
                 VehicleValue("Stan eksploatacyjny", vehicle.status.label)
             }
             VehiclePanel {
-                listOf("Historia licznika", "Dokumenty", "Historia kosztów").forEachIndexed { index, label ->
-                    if (index > 0) HorizontalDivider(color = colors.outlineVariant)
+                FleetPilotButton(
+                    "Historia licznika", onMileage, variant = FleetPilotButtonVariant.TEXT, enabled = !state.saving
+                )
+                listOf("Dokumenty", "Historia kosztów").forEach { label ->
+                    HorizontalDivider(color = colors.outlineVariant)
                     Text(label, Modifier.padding(vertical = 5.dp), style = MaterialTheme.typography.labelLarge, color = colors.onSurfaceVariant)
                 }
             }
@@ -307,7 +298,11 @@ internal fun ArchivedVehicleScreen(
             VehicleIdentification(vehicle)
         }
         if (state.failure) {
-            Text("Nie udało się przywrócić pojazdu. Spróbuj ponownie.", color = colors.error)
+            Text(
+                if (state.duplicateRegistration) "Ten numer rejestracyjny jest już używany przez aktywny pojazd."
+                else "Nie udało się przywrócić pojazdu. Spróbuj ponownie.",
+                color = colors.error
+            )
         }
         FleetPilotButton(
             "Przywróć do floty", onRestore, Modifier.fillMaxWidth(), enabled = !state.complete, loading = state.saving
