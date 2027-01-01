@@ -17,6 +17,7 @@ import com.madebylisek.fleetpilot.core.theme.FleetPilotTheme
 
 enum class FleetPilotButtonVariant {
     PRIMARY,
+    DESTRUCTIVE,
     TEXT
 }
 
@@ -34,21 +35,24 @@ fun FleetPilotButton(
     val buttonModifier = modifier.heightIn(min = 48.dp)
 
     when (variant) {
-        FleetPilotButtonVariant.PRIMARY -> {
+        FleetPilotButtonVariant.PRIMARY, FleetPilotButtonVariant.DESTRUCTIVE -> {
+            val destructive = variant == FleetPilotButtonVariant.DESTRUCTIVE
+            val container = if (destructive) colors.error else colors.primary
+            val content = if (destructive) colors.onError else colors.onPrimary
             Button(
                 onClick = onClick,
                 modifier = buttonModifier,
                 enabled = enabled && !loading,
                 shape = RoundedCornerShape(8.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = colors.primary,
-                    contentColor = colors.onPrimary
+                    containerColor = container,
+                    contentColor = content
                 )
             ) {
                 if (loading) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(20.dp),
-                        color = colors.onPrimary,
+                        color = content,
                         strokeWidth = 2.dp
                     )
                 } else {

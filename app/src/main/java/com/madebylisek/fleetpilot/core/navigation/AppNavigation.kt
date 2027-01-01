@@ -28,7 +28,6 @@ import com.madebylisek.fleetpilot.feature.auth.SessionState
 import com.madebylisek.fleetpilot.feature.auth.SessionStatusScreen
 import com.madebylisek.fleetpilot.feature.auth.SessionViewModel
 import com.madebylisek.fleetpilot.feature.driver.workspace.DriverWorkspaceScreen
-import com.madebylisek.fleetpilot.feature.owner.dashboard.OwnerDashboardScreen
 
 private const val APP_GRAPH = "fleetpilot"
 
@@ -182,7 +181,7 @@ fun AppNavigation(sessionViewModel: SessionViewModel) {
         composable(Routes.OWNER_DASHBOARD) {
             val workspace = currentSession as? SessionState.Workspace
             if (workspace?.role == UserRole.OWNER) {
-                OwnerDashboardScreen(workspace.organization.name, signOut)
+                OwnerNavigation(workspace.uid, workspace.organization.id, workspace.organization.name, signOut)
             }
         }
 

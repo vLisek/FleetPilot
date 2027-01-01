@@ -13,8 +13,16 @@
   ~ See the License for the specific language governing permissions and
   ~ limitations under the License.
   -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:autoMirrored="true" android:height="24dp" android:tint="#000000" android:viewportHeight="960" android:viewportWidth="960" android:width="24dp">
-      
-    <path android:fillColor="@android:color/white" android:pathData="M400,880L0,480L400,80L471,151L142,480L471,809L400,880Z"/>
-    
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:autoMirrored="true"
+    android:height="24dp"
+    android:width="24dp"
+    android:tint="#000000"
+    android:viewportHeight="960"
+    android:viewportWidth="960">
+
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M644.5,880L244.5,480L644.5,80L715.5,151L386.5,480L715.5,809L644.5,880Z"/>
+
 </vector>

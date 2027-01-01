@@ -3,6 +3,8 @@ package com.madebylisek.fleetpilot
 import android.graphics.Color
 import android.os.Bundle
 import android.os.SystemClock
+import android.content.Context
+import android.content.res.Configuration
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -16,10 +18,22 @@ import com.madebylisek.fleetpilot.core.navigation.AppNavigation
 import com.madebylisek.fleetpilot.core.theme.FleetPilotTheme
 import com.madebylisek.fleetpilot.feature.auth.SessionState
 import com.madebylisek.fleetpilot.feature.auth.SessionViewModel
+import java.util.Locale
 
 class MainActivity : ComponentActivity() {
 
     private val sessionViewModel: SessionViewModel by viewModels()
+
+    override fun attachBaseContext(newBase: Context) {
+        val locale = Locale.forLanguageTag("pl-PL")
+        val configuration = Configuration(newBase.resources.configuration)
+
+        configuration.setLocale(locale)
+
+        super.attachBaseContext(
+            newBase.createConfigurationContext(configuration)
+        )
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         val splash = installSplashScreen()
