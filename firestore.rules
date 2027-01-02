@@ -77,11 +77,44 @@ service cloud.firestore {
         && getAfter(organizationPath(organizationId)).data.ownerId == uid;
     }
 
+    function updatesPersonalData() {
+      let profile = request.resource.data;
+      let phone = profile.get('phoneNumber', null);
+
+      return resource.data.organizationId is string
+        && resource.data.role in ['OWNER', 'DRIVER']
+        && profile.diff(resource.data).affectedKeys()
+          .hasOnly(['fullName', 'phoneNumber'])
+        && profile.fullName is string
+        && profile.fullName == profile.fullName.trim()
+        && profile.fullName.matches('.{1,100}')
+        && (
+          phone == null
+          || (
+            phone is string
+            && phone.matches('[+]?[0-9]{7,15}')
+          )
+        );
+    }
+
     match /users/{uid} {
       allow get: if isSelf(uid);
-      allow create: if isSelf(uid) && (isNewOwnerProfile(request.resource.data)
-        || (isVerifiedSelf(uid) && isNewDriverProfile(uid, request.resource.data)));
-      allow update: if isVerifiedSelf(uid) && assignsNewOrganization(uid);
+
+      allow create: if isSelf(uid)
+        && (
+          isNewOwnerProfile(request.resource.data)
+          || (
+            isVerifiedSelf(uid)
+            && isNewDriverProfile(uid, request.resource.data)
+          )
+        );
+
+      allow update: if isVerifiedSelf(uid)
+        && (
+          assignsNewOrganization(uid)
+          || updatesPersonalData()
+        );
+
       allow list, delete: if false;
     }
 
@@ -92,7 +125,13 @@ service cloud.firestore {
         && isNewOrganization(request.resource.data)
         && isUnassignedOwner(get(userPath(request.auth.uid)).data)
         && getAfter(userPath(request.auth.uid)).data.organizationId == organizationId;
-      allow list, update, delete: if false;
+      allow update: if ownsOrganization(organizationId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'nip'])
+        && request.resource.data.name is string
+        && request.resource.data.name == request.resource.data.name.trim()
+        && request.resource.data.name.matches('(?s).{1,100}')
+        && isValidNip(request.resource.data.nip);
+      allow list, delete: if false;
     }
 
     function vehiclePath(organizationId, vehicleId) {

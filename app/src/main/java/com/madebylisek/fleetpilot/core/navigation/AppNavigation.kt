@@ -28,6 +28,7 @@ import com.madebylisek.fleetpilot.feature.auth.SessionState
 import com.madebylisek.fleetpilot.feature.auth.SessionStatusScreen
 import com.madebylisek.fleetpilot.feature.auth.SessionViewModel
 import com.madebylisek.fleetpilot.feature.driver.workspace.DriverWorkspaceScreen
+import com.madebylisek.fleetpilot.feature.shared.settings.SettingsViewModel
 
 private const val APP_GRAPH = "fleetpilot"
 
@@ -45,7 +46,10 @@ private object Routes {
 }
 
 @Composable
-fun AppNavigation(sessionViewModel: SessionViewModel) {
+fun AppNavigation(
+    sessionViewModel: SessionViewModel,
+    settingsViewModel: SettingsViewModel
+) {
     val navController = rememberNavController()
     val destination by sessionViewModel.state.collectAsStateWithLifecycle()
     val session = destination
@@ -181,7 +185,13 @@ fun AppNavigation(sessionViewModel: SessionViewModel) {
         composable(Routes.OWNER_DASHBOARD) {
             val workspace = currentSession as? SessionState.Workspace
             if (workspace?.role == UserRole.OWNER) {
-                OwnerNavigation(workspace.uid, workspace.organization.id, workspace.organization.name, signOut)
+                OwnerNavigation(
+                    uid = workspace.uid,
+                    organizationId = workspace.organization.id,
+                    organizationName = workspace.organization.name,
+                    onSignOut = signOut,
+                    settingsViewModel = settingsViewModel
+                )
             }
         }
 

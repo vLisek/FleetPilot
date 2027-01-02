@@ -66,8 +66,7 @@ fun OwnerAppShell(
     onSearch: () -> Unit,
     onQuickActions: () -> Unit,
     onNotifications: () -> Unit,
-    onRetryProfile: () -> Unit,
-    onSignOut: () -> Unit,
+    onOpenProfile: () -> Unit,
     showTopBar: Boolean = showBars,
     content: @Composable (Modifier) -> Unit
 ) {
@@ -78,8 +77,11 @@ fun OwnerAppShell(
         topBar = {
             if (showTopBar) {
                 OwnerTopBar(
-                    fullName, organizationName, profileUnavailable,
-                    onSearch, onQuickActions, onNotifications, onRetryProfile, onSignOut
+                    fullName = fullName,
+                    onSearch = onSearch,
+                    onQuickActions = onQuickActions,
+                    onNotifications = onNotifications,
+                    onOpenProfile = onOpenProfile
                 )
             }
         },
@@ -93,78 +95,111 @@ fun OwnerAppShell(
 @Composable
 private fun OwnerTopBar(
     fullName: String?,
-    organizationName: String,
-    profileUnavailable: Boolean,
     onSearch: () -> Unit,
     onQuickActions: () -> Unit,
     onNotifications: () -> Unit,
-    onRetryProfile: () -> Unit,
-    onSignOut: () -> Unit
+    onOpenProfile: () -> Unit
 ) {
     val colors = FleetPilotTheme.colors
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
+
+    BoxWithConstraints(
+        Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 6.dp)
+    ) {
         val compact = maxWidth < 326.dp
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.weight(1f).padding(start = 4.dp)) {
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier
+                    .weight(1f)
+                    .padding(start = 4.dp)
+            ) {
                 BrandLogo(
-                    variant = if (compact) BrandLogoVariant.SYMBOL else BrandLogoVariant.HORIZONTAL,
+                    variant = if (compact) {
+                        BrandLogoVariant.SYMBOL
+                    } else {
+                        BrandLogoVariant.HORIZONTAL
+                    },
                     symbolSize = 26.dp,
                     spacing = 8.dp
                 )
             }
-            OwnerRoundButton(R.drawable.ic_search, "Szukaj", colors.surfaceContainer, colors.onSurface, onSearch)
-            OwnerRoundButton(R.drawable.ic_add, "Szybkie akcje", colors.primary, colors.onPrimary, onQuickActions)
+
             OwnerRoundButton(
-                R.drawable.ic_notifications, "Powiadomienia", colors.surfaceContainer, colors.onSurface,
+                R.drawable.ic_search,
+                "Szukaj",
+                colors.surfaceContainer,
+                colors.onSurface,
+                onSearch
+            )
+
+            OwnerRoundButton(
+                R.drawable.ic_add,
+                "Szybkie akcje",
+                colors.primary,
+                colors.onPrimary,
+                onQuickActions
+            )
+
+            OwnerRoundButton(
+                R.drawable.ic_notifications,
+                "Powiadomienia",
+                colors.surfaceContainer,
+                colors.onSurface,
                 onNotifications
             )
-            OwnerProfileMenu(fullName, organizationName, profileUnavailable, onRetryProfile, onSignOut)
+
+            OwnerProfileButton(
+                fullName = fullName,
+                onClick = onOpenProfile
+            )
         }
     }
 }
 
 @Composable
-private fun OwnerProfileMenu(
+private fun OwnerProfileButton(
     fullName: String?,
-    organizationName: String,
-    profileUnavailable: Boolean,
-    onRetry: () -> Unit,
-    onSignOut: () -> Unit
+    onClick: () -> Unit
 ) {
     val colors = FleetPilotTheme.colors
-    var expanded by rememberSaveable { mutableStateOf(false) }
     val initials = fullName?.let(::profileInitials)
-    Box {
-        IconButton(
-            onClick = { expanded = true },
-            modifier = Modifier.size(52.dp).semantics { contentDescription = "Menu profilu" }
+
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier
+            .size(52.dp)
+            .semantics {
+                contentDescription = "Twój profil"
+            }
+    ) {
+        Box(
+            modifier = Modifier
+                .size(40.dp)
+                .background(
+                    colors.primaryContainer,
+                    CircleShape
+                ),
+            contentAlignment = Alignment.Center
         ) {
-            Box(
-                Modifier.size(40.dp).background(colors.primaryContainer, CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                if (initials.isNullOrEmpty()) {
-                    Icon(painterResource(R.drawable.ic_person), null, Modifier.size(20.dp), colors.onPrimaryContainer)
-                } else {
-                    Text(initials, style = MaterialTheme.typography.labelMedium, color = colors.onPrimaryContainer)
-                }
+            if (initials.isNullOrEmpty()) {
+                Icon(
+                    painterResource(R.drawable.ic_person),
+                    null,
+                    Modifier.size(20.dp),
+                    colors.onPrimaryContainer
+                )
+            } else {
+                Text(
+                    text = initials,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = colors.onPrimaryContainer
+                )
             }
-        }
-        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-            Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                Text(fullName ?: "Profil", style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
-                Text(organizationName, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-            }
-            if (profileUnavailable) {
-                DropdownMenuItem(text = { Text("Ponów odczyt profilu") }, onClick = {
-                    expanded = false
-                    onRetry()
-                })
-            }
-            DropdownMenuItem(text = { Text("Wyloguj się") }, onClick = {
-                expanded = false
-                onSignOut()
-            })
         }
     }
 }

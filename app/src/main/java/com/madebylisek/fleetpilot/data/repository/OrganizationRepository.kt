@@ -5,6 +5,7 @@ import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.Source
 import com.madebylisek.fleetpilot.data.model.Organization
+import com.madebylisek.fleetpilot.data.model.OrganizationValidation
 import com.madebylisek.fleetpilot.data.model.UserRole
 import kotlinx.coroutines.tasks.await
 
@@ -45,6 +46,24 @@ class OrganizationRepository(
         }.await()
 
         return getOwnedOrganization(organizationId, ownerId)
+    }
+
+    suspend fun updateOrganizationDetails(
+        organizationId: String,
+        ownerId: String,
+        name: String,
+        nip: String?
+    ) {
+        require(name == OrganizationValidation.normalizeName(name))
+        require(OrganizationValidation.nameError(name) == null)
+        require(OrganizationValidation.nipError(nip) == null)
+
+        val document = organizations.document(organizationId)
+        firestore.runTransaction { transaction ->
+            val current = transaction.get(document)
+            check(current.exists() && current.getString("ownerId") == ownerId)
+            transaction.update(document, mapOf("name" to name, "nip" to nip))
+        }.await()
     }
 
     private fun DocumentSnapshot.ownerOrganizationId(): String? {
