@@ -1,0 +1,26 @@
+REGULAMIN FLEETPILOT
+Projekt do weryfikacji – nie jest ostatecznym regulaminem udostępnienia publicznego.
+
+1. Usługodawca i kontakt
+FleetPilot jest aplikacją rozwijaną pod nazwą Made by Lisek. Przed udostępnieniem publicznym należy uzupełnić pełne dane usługodawcy, adres i działający adres e-mail do kontaktu i reklamacji.
+
+2. Zakres usługi
+Aplikacja służy do organizowania pracy floty, ewidencji pojazdów i przebiegów oraz zarządzania kontem i organizacją. Funkcje dostępne zależą od wersji aplikacji i roli użytkownika. Projekt ma charakter edukacyjny i testowy. Aktualnie nie przewidziano opłat za korzystanie z aplikacji.
+
+3. Warunki techniczne
+Do korzystania z aplikacji wymagane jest urządzenie z Androidem 8.0 lub nowszym, dostęp do internetu do operacji serwerowych i działający adres e-mail. Konto jest zabezpieczone hasłem. Użytkownik powinien chronić dane logowania i aktualizować aplikację.
+
+4. Konto i role
+Właściciel tworzy organizację i zarządza jej danymi. Kierowca uzyskuje dostęp w ramach zaproszenia i uprawnień nadanych w organizacji. Użytkownik powinien podawać prawdziwe dane i nie udostępniać konta osobom nieuprawnionym. Korzystanie z aplikacji powinno odbywać się zgodnie z prawem i uprawnieniami do danych organizacji.
+
+5. Dane floty i bezpieczeństwo
+Wprowadzane dane powinny być poprawne i aktualne. Nie wolno uzyskiwać dostępu do cudzych organizacji, omijać zabezpieczeń ani umieszczać treści bezprawnych. Aplikacja nie zastępuje dokumentacji wymaganej prawem, kontroli technicznej pojazdu ani obowiązków kierowcy lub zarządcy. Nie należy obsługiwać aplikacji podczas prowadzenia pojazdu.
+
+6. Dostępność i odpowiedzialność
+Wersja testowa może zawierać błędy lub mieć przerwy w dostępności. Zaleca się zachowanie niezależnej dokumentacji istotnej dla działalności. Postanowienia regulaminu nie ograniczają praw ani odpowiedzialności wynikających z bezwzględnie obowiązujących przepisów.
+
+7. Zakończenie korzystania i reklamacje
+Wylogowanie nie usuwa konta ani danych. Przed publicznym udostępnieniem należy uruchomić procedurę usuwania konta i danych, wskazać sposób zgłaszania reklamacji i terminy ich rozpatrywania oraz określić zasady zakończenia usługi. Użytkownik zachowuje prawa wynikające z właściwych przepisów.
+
+8. Zmiany dokumentu
+Przed wdrożeniem istotnych zmian należy poinformować użytkowników w sposób odpowiedni do zakresu zmiany i obowiązujących przepisów. Zasady przetwarzania danych opisuje odrębna polityka prywatności.

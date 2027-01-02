@@ -26,6 +26,7 @@ import com.madebylisek.fleetpilot.core.components.FleetPilotInfoCard
 import com.madebylisek.fleetpilot.core.components.OwnerAppShell
 import com.madebylisek.fleetpilot.core.components.OwnerTab
 import com.madebylisek.fleetpilot.core.theme.FleetPilotTheme
+import com.madebylisek.fleetpilot.data.model.UserRole
 import com.madebylisek.fleetpilot.feature.owner.dashboard.OwnerDashboardScreen
 import com.madebylisek.fleetpilot.feature.owner.dashboard.OwnerDashboardViewModel
 import com.madebylisek.fleetpilot.feature.owner.dashboard.OwnerQuickAction
@@ -37,12 +38,22 @@ import com.madebylisek.fleetpilot.feature.owner.fleet.FleetViewModel
 import com.madebylisek.fleetpilot.feature.owner.fleet.MileagePage
 import com.madebylisek.fleetpilot.feature.owner.fleet.MileageRoute
 import com.madebylisek.fleetpilot.feature.owner.fleet.MileageVehiclePicker
-import com.madebylisek.fleetpilot.feature.owner.fleet.VehicleFormMode
-import com.madebylisek.fleetpilot.feature.owner.fleet.VehicleFormRoute
 import com.madebylisek.fleetpilot.feature.owner.fleet.VehicleAction
 import com.madebylisek.fleetpilot.feature.owner.fleet.VehicleArchiveScreen
 import com.madebylisek.fleetpilot.feature.owner.fleet.VehicleDetailsScreen
+import com.madebylisek.fleetpilot.feature.owner.fleet.VehicleFormMode
+import com.madebylisek.fleetpilot.feature.owner.fleet.VehicleFormRoute
 import com.madebylisek.fleetpilot.feature.owner.fleet.VehicleManagementRoute
+import com.madebylisek.fleetpilot.feature.shared.profile.OrganizationRoute
+import com.madebylisek.fleetpilot.feature.shared.profile.OrganizationViewModel
+import com.madebylisek.fleetpilot.feature.shared.profile.PersonalDataRoute
+import com.madebylisek.fleetpilot.feature.shared.profile.ProfileScreen
+import com.madebylisek.fleetpilot.feature.shared.profile.ProfileViewModel
+import com.madebylisek.fleetpilot.feature.shared.settings.ChangePasswordRoute
+import com.madebylisek.fleetpilot.feature.shared.settings.ChangePasswordViewModel
+import com.madebylisek.fleetpilot.feature.shared.settings.AboutScreen
+import com.madebylisek.fleetpilot.feature.shared.settings.SettingsRoute
+import com.madebylisek.fleetpilot.feature.shared.settings.SettingsViewModel
 
 private const val FLEET_SEARCH = "owner/flota/szukaj"
 private const val ADD_VEHICLE = "owner/flota/dodaj"
@@ -63,14 +74,43 @@ private const val ARCHIVED_VEHICLE = "$ARCHIVE/{id}"
 private const val SEARCH = "owner/szukaj"
 private const val NOTIFICATIONS = "owner/powiadomienia"
 private const val DRIVERS = "owner/kierowcy"
+private const val PROFILE = "owner/profil"
+private const val ORGANIZATION = "owner/profil/organizacja"
+private const val SETTINGS = "owner/ustawienia"
+private const val PERSONAL_DATA = "owner/profil/dane-osobowe"
+private const val ABOUT = "owner/ustawienia/informacje"
+private const val CHANGE_PASSWORD = "owner/ustawienia/zmien-haslo"
 
 private val fullScreenRoutes = setOf(
-    SEARCH, FLEET_SEARCH, ADD_VEHICLE, VEHICLE_EDIT, VEHICLE_CORRECT, VEHICLE_STATUS, VEHICLE_ARCHIVE, ARCHIVE, ARCHIVED_VEHICLE,
-    MILEAGE_PICKER, MILEAGE_HISTORY, MILEAGE_ADD, MILEAGE_RECORD, MILEAGE_CORRECTION
+    SEARCH,
+    FLEET_SEARCH,
+    ADD_VEHICLE,
+    VEHICLE_EDIT,
+    VEHICLE_CORRECT,
+    VEHICLE_STATUS,
+    VEHICLE_ARCHIVE,
+    ARCHIVE,
+    ARCHIVED_VEHICLE,
+    MILEAGE_PICKER,
+    MILEAGE_HISTORY,
+    MILEAGE_ADD,
+    MILEAGE_RECORD,
+    MILEAGE_CORRECTION,
+    PERSONAL_DATA,
+    ORGANIZATION,
+    SETTINGS,
+    ABOUT,
+    CHANGE_PASSWORD
 )
 
 @Composable
-fun OwnerNavigation(uid: String, organizationId: String, organizationName: String, onSignOut: () -> Unit) {
+fun OwnerNavigation(
+    uid: String,
+    organizationId: String,
+    organizationName: String,
+    onSignOut: () -> Unit,
+    settingsViewModel: SettingsViewModel
+) {
     val model: OwnerDashboardViewModel = viewModel(key = "owner-dashboard-$uid")
     val state by model.uiState.collectAsStateWithLifecycle()
     val fleetModel: FleetViewModel = viewModel(key = "fleet-$uid-$organizationId") {
@@ -83,6 +123,9 @@ fun OwnerNavigation(uid: String, organizationId: String, organizationName: Strin
     val selectedTab = if (selectedRoute == VEHICLE_DETAILS) OwnerTab.FLEET
     else OwnerTab.entries.firstOrNull { it.route == selectedRoute }
     var showQuickActions by rememberSaveable { mutableStateOf(false) }
+    var currentOrganizationName by rememberSaveable(uid, organizationId, organizationName) {
+        mutableStateOf(organizationName)
+    }
 
     LaunchedEffect(uid, model) {
         model.loadProfile(uid)
@@ -91,9 +134,12 @@ fun OwnerNavigation(uid: String, organizationId: String, organizationName: Strin
     val onTabClick: (OwnerTab) -> Unit = { tab ->
         if (navController.currentDestination?.route != tab.route) {
             navController.navigate(tab.route) {
-                popUpTo(OwnerTab.DASHBOARD.route) { saveState = true }
+                popUpTo(OwnerTab.DASHBOARD.route) {
+                    inclusive = false
+                    saveState = false
+                }
                 launchSingleTop = true
-                restoreState = true
+                restoreState = false
             }
         }
     }
@@ -112,17 +158,22 @@ fun OwnerNavigation(uid: String, organizationId: String, organizationName: Strin
 
     OwnerAppShell(
         showBars = selectedRoute !in fullScreenRoutes,
-        showTopBar = selectedRoute !in fullScreenRoutes && selectedRoute != VEHICLE_DETAILS,
+        showTopBar = selectedRoute !in fullScreenRoutes &&
+                selectedRoute != VEHICLE_DETAILS &&
+                selectedRoute != PROFILE,
         selectedTab = selectedTab,
         fullName = state.fullName,
-        organizationName = organizationName,
+        organizationName = currentOrganizationName,
         profileUnavailable = state.profileUnavailable,
         onTabClick = onTabClick,
         onSearch = { navController.navigate(SEARCH) { launchSingleTop = true } },
         onQuickActions = { showQuickActions = true },
         onNotifications = { navController.navigate(NOTIFICATIONS) { launchSingleTop = true } },
-        onRetryProfile = { model.loadProfile(uid) },
-        onSignOut = onSignOut
+        onOpenProfile = {
+            navController.navigate(PROFILE) {
+                launchSingleTop = true
+            }
+        }
     ) { modifier ->
         NavHost(navController, startDestination = OwnerTab.DASHBOARD.route, modifier = modifier) {
             composable(OwnerTab.DASHBOARD.route) { OwnerDashboardScreen(fleet, onTabClick) }
@@ -241,6 +292,96 @@ fun OwnerNavigation(uid: String, organizationId: String, organizationName: Strin
                     fleet = fleet,
                     onRetryFleet = fleetModel::reload,
                     onOpenVehicle = onOpenVehicle,
+                    onBack = onBack
+                )
+            }
+            composable(PROFILE) {
+                ProfileScreen(
+                    fullName = state.fullName,
+                    email = state.email,
+                    organizationName = currentOrganizationName,
+                    role = UserRole.OWNER,
+                    profileUnavailable = state.profileUnavailable,
+                    onRetry = { model.loadProfile(uid) },
+                    onBack = onBack,
+                    onSettings = {
+                        navController.navigate(SETTINGS) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onPersonalData = {
+                        navController.navigate(PERSONAL_DATA) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onSignOut = onSignOut,
+                    onOrganization = {
+                        navController.navigate(ORGANIZATION) { launchSingleTop = true }
+                    }
+                )
+            }
+
+            composable(ORGANIZATION) { entry ->
+                val organizationViewModel: OrganizationViewModel = viewModel(
+                    viewModelStoreOwner = entry
+                ) {
+                    OrganizationViewModel(organizationId, uid)
+                }
+                OrganizationRoute(
+                    viewModel = organizationViewModel,
+                    onBack = onBack,
+                    onSaved = { name ->
+                        currentOrganizationName = name
+                        onBack()
+                    }
+                )
+            }
+
+            composable(PERSONAL_DATA) { entry ->
+                val profileViewModel: ProfileViewModel = viewModel(
+                    viewModelStoreOwner = entry
+                ) {
+                    ProfileViewModel(uid)
+                }
+
+                PersonalDataRoute(
+                    viewModel = profileViewModel,
+                    onBack = onBack,
+                    onSaved = {
+                        model.loadProfile(uid, force = true)
+                        onBack()
+                    }
+                )
+            }
+
+            composable(SETTINGS) {
+                SettingsRoute(
+                    viewModel = settingsViewModel,
+                    onBack = onBack,
+                    onChangePassword = {
+                        navController.navigate(CHANGE_PASSWORD) {
+                            launchSingleTop = true
+                        }
+                    },
+                    onAbout = {
+                        navController.navigate(ABOUT) { launchSingleTop = true }
+                    }
+                )
+            }
+
+            composable(ABOUT) {
+                AboutScreen(onBack = onBack)
+            }
+
+            composable(CHANGE_PASSWORD) { entry ->
+                val changePasswordViewModel: ChangePasswordViewModel = viewModel(
+                    viewModelStoreOwner = entry
+                ) {
+                    ChangePasswordViewModel(uid)
+                }
+
+                ChangePasswordRoute(
+                    viewModel = changePasswordViewModel,
                     onBack = onBack
                 )
             }

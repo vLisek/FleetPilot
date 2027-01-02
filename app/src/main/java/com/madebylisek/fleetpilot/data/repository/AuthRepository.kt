@@ -5,6 +5,7 @@ import com.google.firebase.auth.FirebaseUser
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.tasks.await
+import com.google.firebase.auth.EmailAuthProvider
 
 class AuthRepository(
     private val auth: FirebaseAuth = FirebaseAuth.getInstance()
@@ -52,6 +53,29 @@ class AuthRepository(
 
     suspend fun refreshIdToken(user: FirebaseUser) {
         user.getIdToken(true).await()
+    }
+
+    suspend fun changePassword(
+        uid: String,
+        currentPassword: String,
+        newPassword: String
+    ) {
+        val user = currentUser
+            ?.takeIf { it.uid == uid }
+            ?: error("Brak aktywnej sesji.")
+
+        val email = requireNotNull(user.email)
+
+        val credential = EmailAuthProvider.getCredential(
+            email,
+            currentPassword
+        )
+
+        user.reauthenticate(credential).await()
+
+        check(currentUser?.uid == uid)
+
+        user.updatePassword(newPassword).await()
     }
 
     fun signOut() {

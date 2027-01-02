@@ -1,0 +1,26 @@
+POLITYKA PRYWATNOŚCI FLEETPILOT
+Projekt do weryfikacji – nie jest kompletną informacją wymaganą przez RODO.
+
+1. Administrator i kontakt
+Aplikacja FleetPilot jest rozwijana pod nazwą Made by Lisek. Przed udostępnieniem publicznym należy wskazać tożsamość i dane kontaktowe administratora, ewentualnego inspektora ochrony danych oraz ustalić podział odpowiedzialności między dostawcą aplikacji a organizacją korzystającą z niej. Organizacja może samodzielnie określać cele przetwarzania danych kierowców i floty.
+
+2. Zakres danych i źródła
+Aplikacja obsługuje imię i nazwisko, adres e-mail, opcjonalny numer telefonu, identyfikator konta, rolę, przynależność do organizacji oraz dane o akceptacji dokumentów. Przetwarza nazwę organizacji, opcjonalny NIP, dane zaproszeń (w tym adres e-mail), dane pojazdów, przebiegi, daty i historię zmian. Dane mogą pochodzić od użytkownika lub uprawnionego zarządcy organizacji. Należy ograniczać dane osobowe wpisywane w polach notatek. Firebase Authentication obsługuje dane uwierzytelniające i może przetwarzać dane techniczne, w tym adres IP. Preferencja motywu jest przechowywana lokalnie na urządzeniu.
+
+3. Cele i proponowane podstawy prawne
+Dane służą do tworzenia i zabezpieczania kont, obsługi zaproszeń, zarządzania organizacją i flotą oraz zapewniania integralności ewidencji. Dla danych niezbędnych do realizacji usługi na rzecz osoby będącej stroną umowy proponowaną podstawą jest art. 6 ust. 1 lit. b RODO. Dla bezpieczeństwa i ochrony przed nadużyciami możliwy jest uzasadniony interes (lit. f), po jego ocenie. Obowiązki prawne mogą wymagać przetwarzania na podstawie lit. c. Podstawy dotyczące danych kierowców wprowadzanych przez organizację, w tym ewentualnych stosunków pracy, wymagają odrębnego ustalenia. Zapoznanie się z polityką nie jest ogólną zgodą na przetwarzanie danych.
+
+4. Odbiorcy i infrastruktura
+Dane są przetwarzane z wykorzystaniem Firebase Authentication oraz Cloud Firestore dostarczanych przez Google. Dane organizacji mogą być udostępniane uprawnionym użytkownikom zgodnie z ich rolą. Przed publikacją należy zweryfikować właściwe warunki przetwarzania Google, region bazy, ewentualne transfery poza EOG i stosowane zabezpieczenia oraz uzupełnić informacje o odbiorcach. Informacje dostawcy: https://firebase.google.com/support/privacy oraz https://firebase.google.com/terms.
+
+5. Okres przechowywania
+Dane konta i organizacji są obecnie przechowywane na potrzeby działania usługi. Wylogowanie nie usuwa danych. Przed publikacją należy ustalić konkretne okresy lub kryteria retencji, w tym dla zaproszeń, kopii, historii floty i kont nieaktywnych, oraz procedurę usuwania danych z Authentication i Firestore. Samo usunięcie konta uwierzytelniającego nie usuwa automatycznie dokumentów bazy.
+
+6. Prawa osób
+W zależności od podstawy i okoliczności przetwarzania osobie przysługuje prawo dostępu, sprostowania, usunięcia, ograniczenia przetwarzania, przenoszenia danych i sprzeciwu. Jeżeli podstawą jest zgoda, można ją wycofać bez wpływu na wcześniejsze zgodne z prawem przetwarzanie. Można złożyć skargę do Prezesa Urzędu Ochrony Danych Osobowych (https://uodo.gov.pl). Przed publikacją należy wskazać działający kanał realizacji tych praw i usuwania konta.
+
+7. Wymagane dane i decyzje automatyczne
+Adres e-mail i dane logowania są niezbędne do korzystania z konta. Imię i nazwisko oraz dane organizacji są potrzebne w odpowiednich procesach aplikacji; numer telefonu i NIP są opcjonalne. W aktualnym zakresie nie przewidziano profilowania reklamowego ani decyzji wywołujących skutki prawne podejmowanych wyłącznie automatycznie. Przed publikacją należy potwierdzić ten zakres na podstawie konfiguracji i rzeczywistych przepływów danych.
+
+8. Bezpieczeństwo i zmiany
+Dostęp do danych jest kontrolowany przez Firebase Authentication i reguły Firestore. Użytkownicy powinni chronić dane logowania. Dokument należy aktualizować wraz ze zmianami funkcji, usług i zasad przetwarzania.

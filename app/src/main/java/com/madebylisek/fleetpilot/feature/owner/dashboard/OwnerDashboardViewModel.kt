@@ -20,7 +20,8 @@ data class OwnerDashboardUiState(
     val fullName: String? = null,
     val profileUnavailable: Boolean = false,
     val query: String = "",
-    val searchCategory: OwnerSearchCategory = OwnerSearchCategory.ALL
+    val searchCategory: OwnerSearchCategory = OwnerSearchCategory.ALL,
+    val email: String? = null
 )
 
 class OwnerDashboardViewModel(
@@ -32,20 +33,38 @@ class OwnerDashboardViewModel(
 
     private var profileRequested = false
 
-    fun loadProfile(uid: String) {
-        if (profileRequested) return
+    fun loadProfile(uid: String, force: Boolean = false) {
+        if (profileRequested && !force) return
         profileRequested = true
-        _uiState.update { it.copy(profileUnavailable = false) }
+
+        _uiState.update {
+            it.copy(profileUnavailable = false)
+        }
+
         viewModelScope.launch {
             try {
-                val name = users.getProfile(uid)?.fullName?.takeIf { it.isNotBlank() }
-                _uiState.update { it.copy(fullName = name, profileUnavailable = name == null) }
+                val profile = users.getProfile(uid)
+                val name = profile?.fullName?.takeIf {
+                    it.isNotBlank()
+                }
+
+                _uiState.update {
+                    it.copy(
+                        fullName = name,
+                        email = profile?.email,
+                        profileUnavailable = name == null
+                    )
+                }
+
                 profileRequested = name != null
             } catch (exception: CancellationException) {
                 throw exception
             } catch (_: Exception) {
                 profileRequested = false
-                _uiState.update { it.copy(profileUnavailable = true) }
+
+                _uiState.update {
+                    it.copy(profileUnavailable = true)
+                }
             }
         }
     }

@@ -23,6 +23,32 @@ class UserRepository(
         return snapshot.toUserProfile()
     }
 
+    suspend fun updatePersonalData(
+        uid: String,
+        fullName: String,
+        phoneNumber: String?
+    ) {
+        val normalizedName = fullName.trim()
+
+        val normalizedPhone = phoneNumber
+            ?.filterNot { it.isWhitespace() || it == '-' }
+            ?.takeIf { it.isNotEmpty() }
+
+        require(normalizedName.length in 1..100)
+
+        require(
+            normalizedPhone == null ||
+                    normalizedPhone.matches(Regex("[+]?[0-9]{7,15}"))
+        )
+
+        users.document(uid).update(
+            mapOf(
+                "fullName" to normalizedName,
+                "phoneNumber" to normalizedPhone
+            )
+        ).await()
+    }
+
     suspend fun createOwnerProfileIfMissing(
         uid: String,
         fullName: String,
@@ -60,7 +86,8 @@ class UserRepository(
         createdAt = requireNotNull(getTimestamp("createdAt")),
         termsAcceptedAt = requireNotNull(getTimestamp("termsAcceptedAt")),
         privacyAcknowledgedAt = requireNotNull(getTimestamp("privacyAcknowledgedAt")),
-        invitationCode = getString("invitationCode")
+        invitationCode = getString("invitationCode"),
+        phoneNumber = getString("phoneNumber")
     )
 
     private fun DocumentSnapshot.readRole(): UserRole =
